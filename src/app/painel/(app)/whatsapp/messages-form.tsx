@@ -5,7 +5,7 @@ import { useFormStatus } from "react-dom";
 import { BellRing, CalendarClock, CheckCircle2, Clock, Scissors, Send, Zap } from "lucide-react";
 import { saveWhatsappSettings, sendTestMessage } from "./actions";
 import { FormMessage } from "@/components/ui";
-import { DEFAULT_CONFIRMATION, DEFAULT_REMINDER, MAX_MESSAGE_LENGTH, MESSAGE_VARIABLES, renderMessage, SAMPLE_VARS } from "@/lib/messages";
+import { DEFAULT_CONFIRMATION, DEFAULT_REMINDER, DEFAULT_REMINDER_SHORT, MAX_MESSAGE_LENGTH, MESSAGE_VARIABLES, renderMessage, SAMPLE_VARS } from "@/lib/messages";
 import { SHORT_OPTIONS, shortLabel } from "@/lib/reminders";
 import { minutesToTime } from "@/lib/time";
 
@@ -17,6 +17,7 @@ type Settings = {
   shortMinutes: number;
   confirmation: string | null;
   reminder: string | null;
+  reminderShort?: string | null;
   businessName: string;
   logoUrl?: string | null;
 };
@@ -52,13 +53,16 @@ export function MessagesForm(props: Settings) {
   const [shortMinutes, setShortMinutes] = useState(props.shortMinutes);
   const [conf, setConf] = useState(props.confirmation || DEFAULT_CONFIRMATION);
   const [rem, setRem] = useState(props.reminder || DEFAULT_REMINDER);
-  const [tab, setTab] = useState<"c" | "r">(props.confirmationEnabled || !(props.dayMode !== "OFF" || props.shortMinutes > 0) ? "c" : "r");
+  // lembrete do dia: texto próprio (quem já tinha personalizado o lembrete começa com o texto dele)
+  const [remShort, setRemShort] = useState(props.reminderShort || props.reminder || DEFAULT_REMINDER_SHORT);
+  const [tab, setTab] = useState<"c" | "r" | "s">("c");
   const ta = useRef<HTMLTextAreaElement>(null);
-  const sample = { ...SAMPLE_VARS, nome: "Lia", estabelecimento: props.businessName, servico: "Corte", profissional: "João", link: "horaboa.com/agendamento/abc" };
-  const anyReminder = dayMode !== "OFF" || shortMinutes > 0;
-  const value = tab === "c" ? conf : rem;
-  const setValue = tab === "c" ? setConf : setRem;
-  const defaultText = tab === "c" ? DEFAULT_CONFIRMATION : DEFAULT_REMINDER;
+  const sampleBase = { ...SAMPLE_VARS, nome: "Lia", estabelecimento: props.businessName, servico: "Corte", profissional: "João", link: "horaboa.com/agendamento/abc" };
+  const value = tab === "c" ? conf : tab === "r" ? rem : remShort;
+  const setValue = tab === "c" ? setConf : tab === "r" ? setRem : setRemShort;
+  const defaultText = tab === "c" ? DEFAULT_CONFIRMATION : tab === "r" ? DEFAULT_REMINDER : DEFAULT_REMINDER_SHORT;
+  // exemplo de data em cada mensagem (lembrete do dia sai no próprio dia)
+  const sampleWhen = tab === "s" ? "hoje às 14:00" : "amanhã às 14:00";
 
   function insert(key: string) {
     const el = ta.current;
@@ -75,10 +79,10 @@ export function MessagesForm(props: Settings) {
 
   // Linha do tempo: cliente agenda na segunda às 10:00 para quarta às 15:00
   const points = [
-    { on: confirmationOn, day: "Seg 10:00", label: confirmationOn ? "Confirmação" : "Agendou", icon: <CheckCircle2 /> },
-    ...(dayMode !== "OFF" ? [{ on: true, day: dayMode === "24H" ? "Ter 15:00" : `Ter ${dayTime}`, label: "Lembrete", icon: <CalendarClock /> }] : []),
-    ...(shortMinutes > 0 ? [{ on: true, day: `Qua ${minutesToTime(15 * 60 - shortMinutes)}`, label: "Lembrete", icon: <BellRing /> }] : []),
-    { on: false, day: "Qua 15:00", label: "Atendimento", icon: <Scissors /> },
+    { on: confirmationOn, day: "Seg 10:00", label: confirmationOn ? "Agendou · recebe a confirmação" : "Agendou", icon: <CheckCircle2 /> },
+    ...(dayMode !== "OFF" ? [{ on: true, day: dayMode === "24H" ? "Ter 15:00" : `Ter ${dayTime}`, label: "Lembrete antecipado", icon: <CalendarClock /> }] : []),
+    ...(shortMinutes > 0 ? [{ on: true, day: `Qua ${minutesToTime(15 * 60 - shortMinutes)}`, label: "Lembrete do dia", icon: <BellRing /> }] : []),
+    { on: false, day: "Qua 15:00", label: "Hora do atendimento", icon: <Scissors /> },
   ];
 
   return (
@@ -132,6 +136,9 @@ export function MessagesForm(props: Settings) {
         </div>
       </div>
 
+      <p className="wz-tlh">
+        <b>Exemplo de quando cada mensagem chega:</b> o cliente agenda na <b>segunda às 10:00</b> um horário para <b>quarta às 15:00</b>.
+      </p>
       <div className="wz-tl" aria-label="Exemplo de quando as mensagens saem" data-testid="wa-timeline">
         {points.map((p, i) => (
           <div key={i} style={{ display: "contents" }}>
@@ -141,15 +148,17 @@ export function MessagesForm(props: Settings) {
         ))}
       </div>
       <p className="wz-tlx">
-        Exemplo: cliente agenda na segunda às 10:00 para quarta às 15:00.{" "}
-        {!enabled ? "Com as mensagens pausadas, nada é enviado." : "Lembretes não saem para agendamentos feitos em cima da hora."}
+        {!enabled
+          ? "Com as mensagens pausadas, nada é enviado."
+          : "Os pontos verdes são as mensagens que o cliente recebe. Se ele agendar em cima da hora, os lembretes que já passaram não são enviados."}
       </p>
 
       <div className="wz-ed">
         <div>
           <div className="wz-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === "c"} className={tab === "c" ? "on" : ""} onClick={() => setTab("c")}>Confirmação</button>
-            <button type="button" role="tab" aria-selected={tab === "r"} className={tab === "r" ? "on" : ""} onClick={() => setTab("r")}>Lembretes</button>
+            <button type="button" role="tab" aria-selected={tab === "r"} className={tab === "r" ? "on" : ""} onClick={() => setTab("r")}>Lembrete antecipado</button>
+            <button type="button" role="tab" aria-selected={tab === "s"} className={tab === "s" ? "on" : ""} onClick={() => setTab("s")}>Lembrete do dia</button>
           </div>
           <textarea
             ref={ta}
@@ -157,7 +166,7 @@ export function MessagesForm(props: Settings) {
             value={value}
             onChange={(e) => setValue(e.target.value)}
             maxLength={MAX_MESSAGE_LENGTH}
-            aria-label={tab === "c" ? "Texto da confirmação" : "Texto dos lembretes"}
+            aria-label={tab === "c" ? "Texto da confirmação" : tab === "r" ? "Texto do lembrete antecipado" : "Texto do lembrete do dia"}
             data-testid="wa-text"
           />
           <div className="wz-vars">
@@ -171,7 +180,8 @@ export function MessagesForm(props: Settings) {
             <span className="wz-cnt">{value.length}/{MAX_MESSAGE_LENGTH}</span>
           </div>
           {tab === "c" && !confirmationOn && <p className="wz-tlx">A confirmação está desligada: este texto fica guardado, mas não é enviado.</p>}
-          {tab === "r" && !anyReminder && <p className="wz-tlx">Os lembretes estão desligados: este texto fica guardado, mas não é enviado.</p>}
+          {tab === "r" && dayMode === "OFF" && <p className="wz-tlx">O lembrete antecipado está desligado: este texto fica guardado, mas não é enviado.</p>}
+          {tab === "s" && shortMinutes === 0 && <p className="wz-tlx">O lembrete do dia está desligado: este texto fica guardado, mas não é enviado.</p>}
         </div>
         <div className="wz-phone">
           <div className="wz-chat">
@@ -183,7 +193,7 @@ export function MessagesForm(props: Settings) {
               <div className="min-w-0"><b className="truncate">{props.businessName}</b><small>prévia de como o cliente recebe</small></div>
             </div>
             <div className="wz-cb">
-              <div className="wz-bub" data-testid="wa-preview"><WaText text={renderMessage(value, sample)} /><time>10:02</time></div>
+              <div className="wz-bub" data-testid="wa-preview"><WaText text={renderMessage(value, { ...sampleBase, quando: sampleWhen })} /><time>10:02</time></div>
             </div>
           </div>
         </div>
@@ -191,6 +201,7 @@ export function MessagesForm(props: Settings) {
 
       <input type="hidden" name="msgConfirmation" value={conf} />
       <input type="hidden" name="msgReminder" value={rem} />
+      <input type="hidden" name="msgReminderShort" value={remShort} />
 
       <div className="wz-save">
         <div className="wz-saved">{state ? <FormMessage error={state.error} success={state.success} /> : <span className="wz-hint" style={{ fontSize: 13.5, color: "var(--pn-muted)" }}>Quando enviar e o texto das mensagens</span>}</div>

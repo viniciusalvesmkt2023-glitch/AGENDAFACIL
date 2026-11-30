@@ -97,6 +97,8 @@ model Business {
   // Textos personalizados (null = usar o texto padrão)
   msgConfirmation          String?
   msgReminder              String?
+  // texto próprio do lembrete do dia (perto do horário); vazio = usa o padrão
+  msgReminderShort         String?
 
   users         User[]
   services      Service[]

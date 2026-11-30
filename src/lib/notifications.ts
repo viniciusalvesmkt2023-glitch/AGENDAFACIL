@@ -4,7 +4,7 @@ import { appUrl } from "./brand";
 import { hasAccess } from "./subscription";
 import { addDays, formatDateLong, minutesToTime, todayInTimezone } from "./time";
 import { whenText, type ReminderType } from "./reminders";
-import { DEFAULT_CONFIRMATION, DEFAULT_REMINDER, renderMessage } from "./messages";
+import { DEFAULT_CONFIRMATION, DEFAULT_REMINDER, DEFAULT_REMINDER_SHORT, renderMessage } from "./messages";
 import { evolutionConfigured, sendText } from "./evolution";
 
 type MessageType = "CONFIRMATION" | ReminderType;
@@ -53,7 +53,9 @@ export async function sendAppointmentMessage(appointmentId: string, type: Messag
   const template =
     type === "CONFIRMATION"
       ? a.business.msgConfirmation || DEFAULT_CONFIRMATION
-      : a.business.msgReminder || DEFAULT_REMINDER;
+      : type === "REMINDER_SHORT"
+        ? a.business.msgReminderShort || a.business.msgReminder || DEFAULT_REMINDER_SHORT
+        : a.business.msgReminder || DEFAULT_REMINDER;
   const text = renderMessage(template, {
     nome: a.client.name.split(" ")[0],
     estabelecimento: a.business.name,

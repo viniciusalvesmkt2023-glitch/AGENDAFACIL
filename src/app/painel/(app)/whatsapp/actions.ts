@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireActiveUser } from "@/lib/auth";
 import { createInstance, deleteInstance, evolutionConfigured, logoutInstance, requestPairingCode as evolutionPairingCode, sendText } from "@/lib/evolution";
-import { DEFAULT_CONFIRMATION, DEFAULT_REMINDER, MAX_MESSAGE_LENGTH, renderMessage } from "@/lib/messages";
+import { DEFAULT_CONFIRMATION, DEFAULT_REMINDER, DEFAULT_REMINDER_SHORT, MAX_MESSAGE_LENGTH, renderMessage } from "@/lib/messages";
 import { appUrl } from "@/lib/brand";
 import { DAY_MODES, SHORT_OPTIONS, type DayMode } from "@/lib/reminders";
 import { timeToMinutes } from "@/lib/time";
@@ -74,7 +74,8 @@ export async function saveWhatsappSettings(_: WhatsappState, formData: FormData)
   const clean = (v: FormDataEntryValue | null) => String(v ?? "").replace(/\r\n?/g, "\n").trim();
   const confirmation = clean(formData.get("msgConfirmation"));
   const reminder = clean(formData.get("msgReminder"));
-  if (confirmation.length > MAX_MESSAGE_LENGTH || reminder.length > MAX_MESSAGE_LENGTH) {
+  const reminderShort = clean(formData.get("msgReminderShort"));
+  if (confirmation.length > MAX_MESSAGE_LENGTH || reminder.length > MAX_MESSAGE_LENGTH || reminderShort.length > MAX_MESSAGE_LENGTH) {
     return { error: `Cada mensagem pode ter no máximo ${MAX_MESSAGE_LENGTH} caracteres.` };
   }
   const dayMode = String(formData.get("reminderDayMode") ?? "24H") as DayMode;
@@ -97,6 +98,7 @@ export async function saveWhatsappSettings(_: WhatsappState, formData: FormData)
       // Vazio ou igual ao padrão = usa o texto padrão (e recebe melhorias futuras)
       msgConfirmation: confirmation && confirmation !== DEFAULT_CONFIRMATION ? confirmation : null,
       msgReminder: reminder && reminder !== DEFAULT_REMINDER ? reminder : null,
+      msgReminderShort: reminderShort && reminderShort !== DEFAULT_REMINDER_SHORT ? reminderShort : null,
     },
   });
   revalidatePath("/painel/whatsapp");

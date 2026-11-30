@@ -121,6 +121,7 @@ export default async function WhatsappPage() {
         shortMinutes={b.reminderShortMinutes}
         confirmation={b.msgConfirmation}
         reminder={b.msgReminder}
+        reminderShort={b.msgReminderShort}
         businessName={b.name}
         logoUrl={logoUrl}
       />

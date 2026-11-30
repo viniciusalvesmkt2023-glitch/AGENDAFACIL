@@ -94,17 +94,19 @@
 .pn .wz-sel select { flex: 1; } .pn .wz-sel input { width: 110px; }
 .pn .wz-when { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #0f9d76; background: rgba(37,211,102,.1); padding: 5px 10px; border-radius: 999px; align-self: flex-start; }
 .pn .wz-when svg { width: 13px; height: 13px; }
-.pn .wz-tl { margin-top: 12px; padding: 16px 18px; display: flex; align-items: flex-start; border-radius: 22px; background: var(--ui-solid); border: 1px solid var(--pn-line); }
+.pn .wz-tl { margin-top: 8px; padding: 16px 18px; display: flex; align-items: flex-start; border-radius: 22px; background: var(--ui-solid); border: 1px solid var(--pn-line); }
 .pn .wz-tl .wz-pt { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 96px; text-align: center; font-size: 12px; color: var(--pn-muted); }
 .pn .wz-tl .wz-pt i { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--pn-raised); color: var(--pn-muted); }
 .pn .wz-tl .wz-pt i svg { width: 15px; height: 15px; }
 .pn .wz-tl .wz-pt.on i { background: linear-gradient(135deg, #25d366, #128c7e); color: #fff; box-shadow: 0 0 0 5px rgba(37,211,102,.15); }
 .pn .wz-tl .wz-pt b { color: var(--pn-fg); font-size: 12.5px; }
 .pn .wz-tl .wz-ln { flex: 1; min-width: 14px; height: 2px; margin-top: 15px; background: repeating-linear-gradient(90deg, var(--pn-line2) 0 6px, transparent 6px 11px); }
+.pn .wz-tlh { margin: 14px 4px 0; font-size: 14px; color: var(--pn-muted); } .pn .wz-tlh b { color: var(--pn-fg); }
+.pn .wz-tl .wz-pt { max-width: 130px; }
 .pn .wz-tlx { margin: 8px 4px 0; font-size: 12.5px; color: var(--pn-muted); }
 /* editor */
 .pn .wz-ed { margin-top: 14px; padding: 18px; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; border-radius: 24px; background: var(--ui-solid); border: 1px solid var(--pn-line); }
-.pn .wz-tabs { display: inline-grid; grid-auto-flow: column; gap: 4px; padding: 4px; border-radius: 14px; background: var(--pn-raised); margin-bottom: 12px; }
+.pn .wz-tabs { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 4px; padding: 4px; border-radius: 14px; background: var(--pn-raised); margin-bottom: 12px; }
 .pn .wz-tabs button { height: 36px; padding: 0 14px; border-radius: 10px; font-weight: 700; font-size: 13.5px; color: var(--pn-muted); }
 .pn .wz-tabs button.on { background: var(--ui-solid); color: var(--pn-fg); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .pn .wz-ta { width: 100%; min-height: 200px; border-radius: 16px; border: 1.5px solid var(--pn-line2); padding: 12px 14px; background: var(--ui-solid); color: var(--pn-fg); font-size: 14px; line-height: 1.55; resize: vertical; outline: none; }

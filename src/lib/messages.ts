@@ -23,6 +23,13 @@ export const DEFAULT_REMINDER = `Olá, {nome}! ⏰ Passando para lembrar do seu 
 
 Se não puder vir, cancele por aqui: {link}`;
 
+/** Lembrete do dia (perto do horário). */
+export const DEFAULT_REMINDER_SHORT = `Olá, {nome}! ⏰ Falta pouco: seu horário em *{estabelecimento}* é {quando}.
+
+✂️ {servico} com {profissional}
+
+Te esperamos! Se não puder vir, avise por aqui: {link}`;
+
 export const MAX_MESSAGE_LENGTH = 1000;
 
 /** Troca {variavel} pelos valores. Variáveis desconhecidas ficam como estão. */
