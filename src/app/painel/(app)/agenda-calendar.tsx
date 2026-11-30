@@ -242,7 +242,8 @@ export function AgendaCalendar({ mode, columns, t0, t1, today, timezone, initial
                       )}
                       {h.breakStart != null && h.breakEnd != null && h.breakEnd > h.breakStart && (
                         <div className="ag-off" style={{ top: px(h.breakStart), height: px(h.breakEnd) - px(h.breakStart) }}>
-                          <span>Almoço</span>
+                          {/* se tem bloqueio em cima do almoço, mostra só o "Bloqueado" (os textos não se sobrepõem) */}
+                          {!c.blocks.some((b) => b.start < h.breakEnd! && b.end > h.breakStart!) && <span>Almoço</span>}
                         </div>
                       )}
                     </>
