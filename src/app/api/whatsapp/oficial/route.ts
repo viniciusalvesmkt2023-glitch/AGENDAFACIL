@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { handleCloudWebhook, type WaWebhookBody } from "@/lib/funnel";
+import { handleCloudWebhook, recordWebhookDiag, type WaWebhookBody } from "@/lib/funnel";
 import { validWebhookSignature } from "@/lib/wa-cloud";
 
 // Webhook do WhatsApp oficial da HoraBoa (Meta). No app da Meta:
@@ -20,6 +20,8 @@ export function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const raw = await req.text();
   if (!validWebhookSignature(raw, req.headers.get("x-hub-signature-256"))) {
+    // Para o diagnóstico: aviso que parece da Meta, mas a chave secreta (WA_APP_SECRET) não confere
+    if (req.headers.get("x-hub-signature-256") && raw.includes('"whatsapp_business_account"')) await recordWebhookDiag({ result: "assinatura" });
     return NextResponse.json({ error: "Assinatura inválida" }, { status: 401 });
   }
   let body: WaWebhookBody;

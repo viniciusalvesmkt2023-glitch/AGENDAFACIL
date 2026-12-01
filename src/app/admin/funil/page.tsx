@@ -4,8 +4,8 @@ import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { formatMoney } from "@/lib/format";
 import { PLANS } from "@/lib/plans";
-import { ensureFunnelSetup } from "@/lib/funnel";
-import { waCloudConfigured } from "@/lib/wa-cloud";
+import { ensureFunnelSetup, WEBHOOK_DIAG_KEY, type WebhookDiag } from "@/lib/funnel";
+import { getCloudPhoneInfo, listCloudSubscribedApps, waCloudConfigured } from "@/lib/wa-cloud";
 import { FUNNEL_DAYS, MARKETING_MSG_CENTS, PROMO_DAYS, PROMO_PRICE_CENTS, templatesForDay, TEMPLATES, VARS } from "@/lib/funnel-rules";
 import { nowInTimezone, localToUtc } from "@/lib/time";
 import { WaBubble } from "../wa-bubble";
@@ -75,6 +75,22 @@ export default async function FunnelPage({ searchParams }: Props) {
     db.funnelSend.count({ where: { sentAt: { gte: todayStart } } }),
     Promise.resolve(waCloudConfigured()),
   ]);
+
+  // Diagnóstico da conexão (qual número, app ligado à conta e último aviso da Meta)
+  const [phoneInfo, apps, diagRow] = configured
+    ? await Promise.all([
+        getCloudPhoneInfo().then((r) => ({ ok: true as const, ...r })).catch((e: Error) => ({ ok: false as const, error: e.message })),
+        listCloudSubscribedApps().then((r) => ({ ok: true as const, names: r })).catch((e: Error) => ({ ok: false as const, error: e.message })),
+        db.siteSetting.findUnique({ where: { key: WEBHOOK_DIAG_KEY } }),
+      ])
+    : [null, null, null];
+  let diag: WebhookDiag | null = null;
+  try {
+    diag = diagRow ? (JSON.parse(diagRow.value) as WebhookDiag) : null;
+  } catch {
+    diag = null;
+  }
+  const when = (iso: string) => new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(iso));
 
   const byKey = new Map(templates.map((t) => [t.key, t]));
   const enabled = new Map(steps.map((s) => [s.day, s.enabled]));
@@ -154,6 +170,48 @@ export default async function FunnelPage({ searchParams }: Props) {
           </PendingButton>
         </form>
       </div>
+
+      {configured && (
+        <div className="ad-card wc-setup" data-testid="diag">
+          <h3>Diagnóstico da conexão</h3>
+          <div className="wc-kv" style={{ marginTop: 10 }}>
+            <div>
+              <span>Número configurado</span>
+              <b>
+                {phoneInfo?.ok
+                  ? `${phoneInfo.display_phone_number ?? "?"} · ${phoneInfo.verified_name ?? ""}`
+                  : `✗ Não encontrado (${phoneInfo?.error}). Confira o WA_PHONE_NUMBER_ID.`}
+              </b>
+            </div>
+            <div>
+              <span>App ligado à conta</span>
+              <b>
+                {apps?.ok
+                  ? apps.names.length
+                    ? `✓ ${apps.names.join(", ")}`
+                    : "✗ Nenhum. Toque em Atualizar situação para ligar."
+                  : `✗ ${apps?.error}. Confira o WA_WABA_ID.`}
+              </b>
+            </div>
+            <div>
+              <span>Chave secreta e senha do webhook</span>
+              <b>{process.env.WA_APP_SECRET ? "✓ WA_APP_SECRET" : "✗ Falta WA_APP_SECRET"} · {process.env.WA_VERIFY_TOKEN ? "✓ WA_VERIFY_TOKEN" : "✗ Falta WA_VERIFY_TOKEN"}</b>
+            </div>
+            <div>
+              <span>Último aviso da Meta</span>
+              <b>
+                {!diag
+                  ? "Nenhum ainda. Se você mandou mensagem e nada chegou: assine o campo messages no webhook do app."
+                  : diag.result === "ok"
+                    ? `✓ Recebido em ${when(diag.at)}`
+                    : diag.result === "assinatura"
+                      ? `✗ Chegou em ${when(diag.at)}, mas a chave secreta não confere. Troque o WA_APP_SECRET pela chave deste app e faça o redeploy.`
+                      : `✗ Chegou em ${when(diag.at)} do número de ID ${diag.phoneId}, mas o WA_PHONE_NUMBER_ID é ${process.env.WA_PHONE_NUMBER_ID}. Troque na Vercel e faça o redeploy.`}
+              </b>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="wc-fgrid">
         <div className="ad-card">

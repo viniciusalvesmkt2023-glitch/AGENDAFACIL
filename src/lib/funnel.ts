@@ -347,6 +347,15 @@ export async function runFunnel(now = new Date()) {
 
 // ---------- Webhook (mensagens recebidas e situação das enviadas) ----------
 
+export const WEBHOOK_DIAG_KEY = "wa_webhook_diag";
+export type WebhookDiag = { at: string; result: "ok" | "assinatura" | "outro_numero"; phoneId?: string };
+
+/** Guarda o último aviso que chegou da Meta (aparece no diagnóstico do Funil). */
+export async function recordWebhookDiag(d: Omit<WebhookDiag, "at">) {
+  const value = JSON.stringify({ ...d, at: new Date().toISOString() });
+  await db.siteSetting.upsert({ where: { key: WEBHOOK_DIAG_KEY }, create: { key: WEBHOOK_DIAG_KEY, value }, update: { value } }).catch(() => null);
+}
+
 type WaInbound = {
   from: string;
   id: string;
@@ -405,7 +414,12 @@ export async function handleCloudWebhook(body: WaWebhookBody) {
         continue;
       }
       if (ch.field !== "messages") continue;
-      if (phoneId && v.metadata?.phone_number_id && v.metadata.phone_number_id !== phoneId) continue;
+      if (phoneId && v.metadata?.phone_number_id && v.metadata.phone_number_id !== phoneId) {
+        // Aviso de outro número (o WA_PHONE_NUMBER_ID não é o deste número)
+        await recordWebhookDiag({ result: "outro_numero", phoneId: v.metadata.phone_number_id });
+        continue;
+      }
+      if (v.messages?.length || v.statuses?.length) await recordWebhookDiag({ result: "ok", phoneId: v.metadata?.phone_number_id });
 
       for (const m of v.messages ?? []) await handleInbound(m, v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name);
       for (const s of v.statuses ?? []) await handleStatus(s);

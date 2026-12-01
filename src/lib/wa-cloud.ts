@@ -130,6 +130,19 @@ export async function subscribeCloudApp(): Promise<void> {
   await call("POST", `/${waba}/subscribed_apps`);
 }
 
+/** Qual número o WA_PHONE_NUMBER_ID representa (para o diagnóstico no admin). */
+export async function getCloudPhoneInfo(): Promise<{ display_phone_number?: string; verified_name?: string; quality_rating?: string }> {
+  return call("GET", `/${process.env.WA_PHONE_NUMBER_ID}?fields=display_phone_number,verified_name,quality_rating`);
+}
+
+/** Apps ligados à conta do WhatsApp (o da HoraBoa precisa estar aqui para receber as mensagens). */
+export async function listCloudSubscribedApps(): Promise<string[]> {
+  const waba = process.env.WA_WABA_ID;
+  if (!waba) return [];
+  const r = await call<{ data?: { whatsapp_business_api_data?: { name?: string; id?: string } }[] }>("GET", `/${waba}/subscribed_apps`);
+  return (r.data ?? []).map((a) => a.whatsapp_business_api_data?.name || a.whatsapp_business_api_data?.id || "app");
+}
+
 /** Situação atual dos modelos na Meta (APPROVED, PENDING, REJECTED...). */
 export async function listCloudTemplates(): Promise<{ name: string; status: string; id: string; rejected_reason?: string }[]> {
   const waba = process.env.WA_WABA_ID;
