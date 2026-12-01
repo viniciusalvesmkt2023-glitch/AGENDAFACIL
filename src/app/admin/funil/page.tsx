@@ -10,9 +10,11 @@ import { FUNNEL_DAYS, MARKETING_MSG_CENTS, PROMO_DAYS, PROMO_PRICE_CENTS, templa
 import { nowInTimezone, localToUtc } from "@/lib/time";
 import { WaBubble } from "../wa-bubble";
 import { refreshStatus, submitAll, toggleStep } from "./actions";
-import { TemplateEditor } from "./template-editor";
+import { PendingButton, TemplateEditor } from "./template-editor";
 
 export const metadata = { title: "Funil · Admin HoraBoa" };
+// Enviar os modelos para a Meta pode levar alguns segundos
+export const maxDuration = 60;
 
 type Props = { searchParams: Promise<{ ok?: string; erro?: string; n?: string }> };
 
@@ -94,6 +96,8 @@ export default async function FunnelPage({ searchParams }: Props) {
   const totalWins = Object.values(wins).reduce((a, b) => a + b, 0);
   const maxWin = Math.max(1, ...Object.values(wins));
   const pending = templates.filter((t) => t.status === "DRAFT" || t.status === "ERROR").length;
+  // Motivo que a Meta deu (aparece no topo, para não ficar escondido dentro de cada mensagem)
+  const errorReason = templates.find((t) => t.status === "ERROR" && t.rejectedReason)?.rejectedReason;
 
   return (
     <section className="ad-view on">
@@ -111,7 +115,13 @@ export default async function FunnelPage({ searchParams }: Props) {
         </div>
       </div>
       {ok && MSG[ok] && <p className="wc-ok" role="status">✓ {MSG[ok]}{ok === "enviados" && n ? ` (${n})` : ""}</p>}
-      {erro && ERR[erro] && <p className="wc-err" role="alert">{ERR[erro]}{erro === "envio" && n ? ` (${n} com erro)` : ""}</p>}
+      {erro && ERR[erro] && (
+        <p className="wc-err" role="alert">
+          {ERR[erro]}
+          {erro === "envio" && n ? ` (${n} com erro)` : ""}
+          {erro === "envio" && errorReason ? ` Motivo da Meta: “${errorReason}”` : ""}
+        </p>
+      )}
 
       <div className="ad-grid ad-kpis">
         <div className="ad-card ad-kpi wc-kpi"><span className="ad-ic ad-g-blue"><UserPlus /></span><small>Entraram no funil</small><b>{cohort.length}</b><em>todo mundo que criou conta</em></div>
@@ -134,10 +144,14 @@ export default async function FunnelPage({ searchParams }: Props) {
 
       <div className="wc-acts" style={{ marginTop: 14 }}>
         <form action={submitAll}>
-          <button className="wc-btn ad-g-brand"><Send /> Enviar modelos para a Meta{pending ? ` (${pending})` : ""}</button>
+          <PendingButton className="wc-btn ad-g-brand" pending="Enviando para a Meta... (pode levar alguns segundos)">
+            <Send /> Enviar modelos para a Meta{pending ? ` (${pending})` : ""}
+          </PendingButton>
         </form>
         <form action={refreshStatus}>
-          <button className="wc-btn"><RefreshCw /> Atualizar situação</button>
+          <PendingButton className="wc-btn" pending="Consultando a Meta...">
+            <RefreshCw /> Atualizar situação
+          </PendingButton>
         </form>
       </div>
 

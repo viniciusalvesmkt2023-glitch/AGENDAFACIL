@@ -39,8 +39,10 @@ export async function submitAll() {
   // Garante que as respostas desse número cheguem no webhook do app
   await subscribeCloudApp().catch((e) => console.error("[funil] erro ao ligar o webhook", e));
   const rows = await db.waTemplate.findMany({ where: { status: { in: ["DRAFT", "ERROR"] } } });
-  let fail = 0;
-  for (const r of rows) if ((await submitTemplate(r.key)).error) fail++;
+  // Todos ao mesmo tempo (um por um demoraria e poderia estourar o tempo da Vercel)
+  const results = await Promise.all(rows.map((r) => submitTemplate(r.key)));
+  const fail = results.filter((r) => r.error).length;
+  if (fail) console.error("[funil] modelos recusados", results.filter((r) => r.error));
   revalidatePath("/admin/funil");
   redirect(`/admin/funil?${fail ? `erro=envio&n=${fail}` : `ok=enviados&n=${rows.length}`}`);
 }
