@@ -168,7 +168,7 @@ export default async function FunnelPage({ searchParams }: Props) {
           <ol>
             <li>No app da HoraBoa em <b>developers.facebook.com</b>, gere o <b>token permanente</b> (usuário do sistema) e copie o <b>ID do número</b> e o <b>ID da conta do WhatsApp</b>.</li>
             <li>Na Vercel, em Settings → Environment Variables, crie: <code>WA_CLOUD_TOKEN</code>, <code>WA_PHONE_NUMBER_ID</code>, <code>WA_WABA_ID</code>, <code>WA_APP_SECRET</code> (chave secreta do app) e <code>WA_VERIFY_TOKEN</code> (uma senha que você inventa).</li>
-            <li>No app da Meta, em WhatsApp → Configuração, coloque o webhook <code>https://horaboa.com/api/whatsapp/oficial</code> com a mesma senha do <code>WA_VERIFY_TOKEN</code> e assine os campos <b>messages</b> e <b>message_template_status_update</b>.</li>
+            <li>No app da Meta, em WhatsApp → Configuração, coloque o webhook <code>https://www.horaboa.com/api/whatsapp/oficial</code> com a mesma senha do <code>WA_VERIFY_TOKEN</code> e assine os campos <b>messages</b> e <b>message_template_status_update</b>.</li>
             <li>Volte aqui e toque em <b>Enviar modelos para a Meta</b>.</li>
           </ol>
         </div>

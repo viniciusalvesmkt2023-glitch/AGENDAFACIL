@@ -3,7 +3,8 @@ import { handleCloudWebhook, recordWebhookDiag, type WaWebhookBody } from "@/lib
 import { validWebhookSignature } from "@/lib/wa-cloud";
 
 // Webhook do WhatsApp oficial da HoraBoa (Meta). No app da Meta:
-//   URL de retorno:      https://<seu-domínio>/api/whatsapp/oficial
+//   URL de retorno:      https://www.horaboa.com/api/whatsapp/oficial
+//                        (o domínio principal: horaboa.com redireciona para www, e a Meta não segue redirecionamentos)
 //   Token de verificação: o mesmo valor de WA_VERIFY_TOKEN
 //   Campos assinados:     messages e message_template_status_update
 
