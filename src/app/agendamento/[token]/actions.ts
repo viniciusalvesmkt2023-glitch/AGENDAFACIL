@@ -22,6 +22,8 @@ export async function cancelByClient(formData: FormData) {
   // cancelado não conta selo no cartão fidelidade
   await syncLoyaltyStamp(appointment.id);
   revalidatePath(`/agendamento/${token}`);
+  // abre a tela de cancelado ("cancelado por você")
+  redirect(`/agendamento/${token}?cancelado=1`);
 }
 
 export async function rescheduleByClient(_: { error?: string | null } | undefined, formData: FormData) {
