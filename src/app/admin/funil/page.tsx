@@ -9,14 +9,14 @@ import { getCloudPhoneInfo, listCloudSubscribedApps, waCloudConfigured } from "@
 import { FUNNEL_DAYS, MARKETING_MSG_CENTS, PROMO_DAYS, PROMO_PRICE_CENTS, templatesForDay, TEMPLATES, VARS } from "@/lib/funnel-rules";
 import { nowInTimezone, localToUtc } from "@/lib/time";
 import { WaBubble } from "../wa-bubble";
-import { refreshStatus, submitAll, toggleStep } from "./actions";
+import { refreshStatus, registerNumber, submitAll, toggleStep } from "./actions";
 import { PendingButton, TemplateEditor } from "./template-editor";
 
 export const metadata = { title: "Funil · Admin HoraBoa" };
 // Enviar os modelos para a Meta pode levar alguns segundos
 export const maxDuration = 60;
 
-type Props = { searchParams: Promise<{ ok?: string; erro?: string; n?: string }> };
+type Props = { searchParams: Promise<{ ok?: string; erro?: string; n?: string; msg?: string }> };
 
 const DAY = 86_400_000;
 const DAY_COLOR: Record<number, string> = { 0: "ad-g-brand", 1: "ad-g-blue", 3: "ad-g-purple", 6: "ad-g-green", 8: "ad-g-teal", 15: "ad-g-amber", 30: "ad-g-gray" };
@@ -42,18 +42,30 @@ const STATUS: Record<string, [string, string]> = {
 const MSG: Record<string, string> = {
   enviados: "Modelos enviados para a Meta. A aprovação costuma levar de alguns minutos a algumas horas.",
   sync: "Situação dos modelos atualizada.",
+  registrado: "Número registrado na API oficial. Mande uma mensagem de teste para ele.",
 };
 const ERR: Record<string, string> = {
   config: "O WhatsApp oficial ainda não está configurado. Siga o passo a passo abaixo.",
   envio: "Alguns modelos não foram aceitos pela Meta. Veja o motivo em cada mensagem.",
   sync: "Não foi possível consultar a Meta agora. Tente de novo em alguns minutos.",
+  pin: "O PIN precisa ter 6 números.",
+  registro: "A Meta não aceitou o registro do número.",
 };
 const EXAMPLE = TEMPLATES[0].example;
+
+/** Endereço que recebe as mensagens do número (o mais específico vale). */
+function webhookTarget(w: { application?: string; whatsapp_business_account?: string; phone_number?: string }) {
+  const url = w.phone_number || w.whatsapp_business_account || w.application;
+  if (!url) return "✗ Nenhum endereço configurado";
+  const ours = url.includes("/api/whatsapp/oficial");
+  const where = w.phone_number ? "configurado no número" : w.whatsapp_business_account ? "configurado na conta" : "do app";
+  return ours ? `✓ ${url}` : `✗ ${url} (${where}). As mensagens estão indo para outro sistema.`;
+}
 
 /** Funil de vendas pelo WhatsApp oficial: passos, textos, situação na Meta e resultados. */
 export default async function FunnelPage({ searchParams }: Props) {
   await requireAdmin();
-  const { ok, erro, n } = await searchParams;
+  const { ok, erro, n, msg } = await searchParams;
   await ensureFunnelSetup();
   const now = new Date();
   const since = new Date(now.getTime() - 30 * DAY);
@@ -136,6 +148,7 @@ export default async function FunnelPage({ searchParams }: Props) {
           {ERR[erro]}
           {erro === "envio" && n ? ` (${n} com erro)` : ""}
           {erro === "envio" && errorReason ? ` Motivo da Meta: “${errorReason}”` : ""}
+          {erro === "registro" && msg ? ` Motivo: “${msg}”` : ""}
         </p>
       )}
 
@@ -183,6 +196,22 @@ export default async function FunnelPage({ searchParams }: Props) {
                   : `✗ Não encontrado (${phoneInfo?.error}). Confira o WA_PHONE_NUMBER_ID.`}
               </b>
             </div>
+            {phoneInfo?.ok && phoneInfo.platform_type && (
+              <div>
+                <span>Registro na API oficial</span>
+                <b>
+                  {phoneInfo.platform_type === "CLOUD_API"
+                    ? `✓ Registrado (${phoneInfo.status ?? "?"})`
+                    : `✗ Não registrado (${phoneInfo.platform_type} · ${phoneInfo.status ?? "?"}). Registre com o PIN abaixo.`}
+                </b>
+              </div>
+            )}
+            {phoneInfo?.ok && phoneInfo.webhook_configuration && (
+              <div>
+                <span>Para onde vão as mensagens</span>
+                <b>{webhookTarget(phoneInfo.webhook_configuration)}</b>
+              </div>
+            )}
             <div>
               <span>App ligado à conta</span>
               <b>
@@ -212,6 +241,22 @@ export default async function FunnelPage({ searchParams }: Props) {
               </b>
             </div>
           </div>
+          {phoneInfo?.ok && phoneInfo.platform_type && phoneInfo.platform_type !== "CLOUD_API" && (
+            <form action={registerNumber} className="wc-acts" style={{ marginTop: 12 }}>
+              <input
+                name="pin"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="PIN de 6 números"
+                aria-label="PIN de verificação em duas etapas"
+                style={{ height: 38, width: 170, padding: "0 12px", borderRadius: 12, border: "1.5px solid var(--line)", font: "inherit" }}
+              />
+              <PendingButton className="wc-btn ad-g-brand" pending="Registrando...">Registrar número na API</PendingButton>
+              <small style={{ color: "var(--muted)", fontSize: 12, flexBasis: "100%" }}>
+                Use o PIN da verificação em duas etapas do número. Se o número nunca teve PIN, os 6 números que você digitar viram o PIN (anote).
+              </small>
+            </form>
+          )}
         </div>
       )}
 

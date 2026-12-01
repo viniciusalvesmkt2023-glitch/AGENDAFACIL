@@ -130,9 +130,32 @@ export async function subscribeCloudApp(): Promise<void> {
   await call("POST", `/${waba}/subscribed_apps`);
 }
 
-/** Qual número o WA_PHONE_NUMBER_ID representa (para o diagnóstico no admin). */
-export async function getCloudPhoneInfo(): Promise<{ display_phone_number?: string; verified_name?: string; quality_rating?: string }> {
-  return call("GET", `/${process.env.WA_PHONE_NUMBER_ID}?fields=display_phone_number,verified_name,quality_rating`);
+export type CloudPhoneInfo = {
+  display_phone_number?: string;
+  verified_name?: string;
+  quality_rating?: string;
+  status?: string; // CONNECTED, PENDING...
+  platform_type?: string; // CLOUD_API quando está registrado na API oficial
+  webhook_configuration?: { application?: string; whatsapp_business_account?: string; phone_number?: string };
+};
+
+/** Qual número o WA_PHONE_NUMBER_ID representa, se está registrado na API e para onde vão as mensagens (diagnóstico). */
+export async function getCloudPhoneInfo(): Promise<CloudPhoneInfo> {
+  const id = process.env.WA_PHONE_NUMBER_ID;
+  try {
+    return await call("GET", `/${id}?fields=display_phone_number,verified_name,quality_rating,status,platform_type,webhook_configuration`);
+  } catch {
+    // alguns campos podem não existir em todas as contas: tenta só o básico
+    return call("GET", `/${id}?fields=display_phone_number,verified_name,quality_rating`);
+  }
+}
+
+/**
+ * Registra o número na API oficial (necessário para receber e mandar mensagens).
+ * O PIN é o da verificação em duas etapas do número; se ainda não existe, este vira o PIN.
+ */
+export async function registerCloudPhone(pin: string): Promise<void> {
+  await call("POST", `/${process.env.WA_PHONE_NUMBER_ID}/register`, { messaging_product: "whatsapp", pin });
 }
 
 /** Apps ligados à conta do WhatsApp (o da HoraBoa precisa estar aqui para receber as mensagens). */

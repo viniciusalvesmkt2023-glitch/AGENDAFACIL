@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { FUNNEL_DAYS, validateBody } from "@/lib/funnel-rules";
 import { ensureFunnelSetup, saveTemplateBody, submitTemplate, syncTemplates } from "@/lib/funnel";
-import { subscribeCloudApp, waCloudConfigured } from "@/lib/wa-cloud";
+import { registerCloudPhone, subscribeCloudApp, waCloudConfigured, WaCloudError } from "@/lib/wa-cloud";
 
 export async function toggleStep(formData: FormData) {
   await requireAdmin();
@@ -62,4 +62,20 @@ export async function refreshStatus() {
   }
   revalidatePath("/admin/funil");
   redirect("/admin/funil?ok=sync");
+}
+
+/** Registra o número da HoraBoa na API oficial (com o PIN de verificação em duas etapas). */
+export async function registerNumber(formData: FormData) {
+  await requireAdmin();
+  const pin = String(formData.get("pin") ?? "").replace(/\D/g, "");
+  if (pin.length !== 6) redirect("/admin/funil?erro=pin");
+  let error: string | null = null;
+  try {
+    await registerCloudPhone(pin);
+    await subscribeCloudApp().catch(() => null);
+  } catch (e) {
+    error = e instanceof WaCloudError ? e.message : "Erro ao registrar o número.";
+  }
+  if (error) redirect(`/admin/funil?erro=registro&msg=${encodeURIComponent(error.slice(0, 200))}`);
+  redirect("/admin/funil?ok=registrado");
 }
