@@ -204,7 +204,9 @@ export default async function FunnelPage({ searchParams }: Props) {
                   ? "Nenhum ainda. Se você mandou mensagem e nada chegou: assine o campo messages no webhook do app."
                   : diag.result === "ok"
                     ? `✓ Recebido em ${when(diag.at)}`
-                    : diag.result === "assinatura"
+                    : diag.result === "teste"
+                      ? `✓ Teste da Meta recebido em ${when(diag.at)}. A ligação funciona: agora mande uma mensagem de verdade para o número.`
+                      : diag.result === "assinatura"
                       ? `✗ Chegou em ${when(diag.at)}, mas a chave secreta não confere. Troque o WA_APP_SECRET pela chave deste app e faça o redeploy.`
                       : `✗ Chegou em ${when(diag.at)} do número de ID ${diag.phoneId}, mas o WA_PHONE_NUMBER_ID é ${process.env.WA_PHONE_NUMBER_ID}. Troque na Vercel e faça o redeploy.`}
               </b>

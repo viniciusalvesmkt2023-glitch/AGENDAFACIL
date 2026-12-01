@@ -348,7 +348,7 @@ export async function runFunnel(now = new Date()) {
 // ---------- Webhook (mensagens recebidas e situação das enviadas) ----------
 
 export const WEBHOOK_DIAG_KEY = "wa_webhook_diag";
-export type WebhookDiag = { at: string; result: "ok" | "assinatura" | "outro_numero"; phoneId?: string };
+export type WebhookDiag = { at: string; result: "ok" | "assinatura" | "outro_numero" | "teste"; phoneId?: string };
 
 /** Guarda o último aviso que chegou da Meta (aparece no diagnóstico do Funil). */
 export async function recordWebhookDiag(d: Omit<WebhookDiag, "at">) {
@@ -415,8 +415,10 @@ export async function handleCloudWebhook(body: WaWebhookBody) {
       }
       if (ch.field !== "messages") continue;
       if (phoneId && v.metadata?.phone_number_id && v.metadata.phone_number_id !== phoneId) {
-        // Aviso de outro número (o WA_PHONE_NUMBER_ID não é o deste número)
-        await recordWebhookDiag({ result: "outro_numero", phoneId: v.metadata.phone_number_id });
+        // 123456123 é o número de mentira do botão "Teste" da Meta: a ligação funciona.
+        // Qualquer outro ID: o WA_PHONE_NUMBER_ID não é o deste número.
+        const isMetaTest = v.metadata.phone_number_id === "123456123";
+        await recordWebhookDiag({ result: isMetaTest ? "teste" : "outro_numero", phoneId: v.metadata.phone_number_id });
         continue;
       }
       if (v.messages?.length || v.statuses?.length) await recordWebhookDiag({ result: "ok", phoneId: v.metadata?.phone_number_id });
