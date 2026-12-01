@@ -179,6 +179,19 @@ async function recordOut(
   });
 }
 
+/** Mensagem de teste do número oficial para um celular (diagnóstico no admin). */
+export async function sendTestMessage(rawPhone: string): Promise<{ error?: string }> {
+  const body = "Teste da HoraBoa ✅ Se esta mensagem chegou, o envio pelo número oficial está funcionando.";
+  try {
+    const conv = await conversationFor(rawPhone);
+    const waId = await sendCloudText(conv.phone, body);
+    await recordOut(conv.id, { kind: "TEXT", body, waId });
+    return {};
+  } catch (e) {
+    return { error: e instanceof WaCloudError ? e.message : "Não foi possível enviar." };
+  }
+}
+
 /** Janela de 24h da Meta: depois da última mensagem da pessoa dá para mandar texto livre. */
 export const windowOpen = (lastInboundAt: Date | null, now = new Date()) => !!lastInboundAt && now.getTime() - lastInboundAt.getTime() < DAY;
 

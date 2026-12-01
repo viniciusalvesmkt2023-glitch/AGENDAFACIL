@@ -9,7 +9,7 @@ import { getCloudPhoneInfo, listCloudSubscribedApps, waCloudConfigured } from "@
 import { FUNNEL_DAYS, MARKETING_MSG_CENTS, PROMO_DAYS, PROMO_PRICE_CENTS, templatesForDay, TEMPLATES, VARS } from "@/lib/funnel-rules";
 import { nowInTimezone, localToUtc } from "@/lib/time";
 import { WaBubble } from "../wa-bubble";
-import { refreshStatus, registerNumber, submitAll, toggleStep } from "./actions";
+import { refreshStatus, registerNumber, sendTest, submitAll, toggleStep } from "./actions";
 import { PendingButton, TemplateEditor } from "./template-editor";
 
 export const metadata = { title: "Funil · Admin HoraBoa" };
@@ -43,6 +43,7 @@ const MSG: Record<string, string> = {
   enviados: "Modelos enviados para a Meta. A aprovação costuma levar de alguns minutos a algumas horas.",
   sync: "Situação dos modelos atualizada.",
   registrado: "Número registrado na API oficial. Mande uma mensagem de teste para ele.",
+  teste: "Mensagem de teste enviada. Veja se chegou no celular e acompanhe em Conversas (os tracinhos mostram se foi entregue e lida).",
 };
 const ERR: Record<string, string> = {
   config: "O WhatsApp oficial ainda não está configurado. Siga o passo a passo abaixo.",
@@ -50,6 +51,8 @@ const ERR: Record<string, string> = {
   sync: "Não foi possível consultar a Meta agora. Tente de novo em alguns minutos.",
   pin: "O PIN precisa ter 6 números.",
   registro: "A Meta não aceitou o registro do número.",
+  telefone: "Informe um celular com DDD, ex.: (11) 98765-4321.",
+  teste: "A Meta não deixou enviar a mensagem de teste.",
 };
 const EXAMPLE = TEMPLATES[0].example;
 
@@ -148,7 +151,7 @@ export default async function FunnelPage({ searchParams }: Props) {
           {ERR[erro]}
           {erro === "envio" && n ? ` (${n} com erro)` : ""}
           {erro === "envio" && errorReason ? ` Motivo da Meta: “${errorReason}”` : ""}
-          {erro === "registro" && msg ? ` Motivo: “${msg}”` : ""}
+          {(erro === "registro" || erro === "teste") && msg ? ` Motivo: “${msg}”` : ""}
         </p>
       )}
 
@@ -241,6 +244,19 @@ export default async function FunnelPage({ searchParams }: Props) {
               </b>
             </div>
           </div>
+          <form action={sendTest} className="wc-acts" style={{ marginTop: 12 }}>
+            <input
+              name="phone"
+              inputMode="tel"
+              placeholder="Seu WhatsApp com DDD"
+              aria-label="WhatsApp para a mensagem de teste"
+              style={{ height: 38, width: 210, padding: "0 12px", borderRadius: 12, border: "1.5px solid var(--line)", font: "inherit" }}
+            />
+            <PendingButton className="wc-btn" pending="Enviando...">Enviar mensagem de teste</PendingButton>
+            <small style={{ color: "var(--muted)", fontSize: 12, flexBasis: "100%" }}>
+              Só funciona para quem mandou mensagem para o número da HoraBoa nas últimas 24h (regra da Meta).
+            </small>
+          </form>
           {phoneInfo?.ok && phoneInfo.platform_type && phoneInfo.platform_type !== "CLOUD_API" && (
             <form action={registerNumber} className="wc-acts" style={{ marginTop: 12 }}>
               <input
