@@ -80,6 +80,9 @@ model Business {
   asaasCustomerId      String?   @unique
   asaasSubscriptionId  String?   @unique
   asaasPlan            String? // plano da assinatura Asaas (MONTHLY | SEMIANNUAL | ANNUAL)
+  // Oferta do funil (dia 15): 1º mês do plano mensal por um preço especial até promoEndsAt
+  promoPriceCents      Int?
+  promoEndsAt          DateTime?
 
   // ----- WhatsApp (Evolution API: o salão conecta o próprio número por QR code) -----
   whatsappRemindersEnabled Boolean   @default(true)
@@ -155,10 +158,16 @@ model User {
   agendaView         String   @default("dia")
   agendaProfessional String?
   agendaShowCanceled Boolean  @default(false)
+  // ----- Funil de vendas pelo WhatsApp oficial da HoraBoa -----
+  whatsapp          String?   // WhatsApp do dono, só dígitos com 55 (informado no cadastro)
+  funnelOptOutAt    DateTime? // tocou em "Parar mensagens": não recebe mais nada do funil
+  funnelPausedUntil DateTime? // respondeu: o funil espera até aqui
   createdAt    DateTime @default(now())
 
   passwordResetTokens PasswordResetToken[]
   lessonViews         LessonView[]
+  funnelSends         FunnelSend[]
+  waConversations     WaConversation[]
 }
 
 model PasswordResetToken {
@@ -555,4 +564,91 @@ model LessonView {
 
   @@unique([lessonId, userId])
   @@index([userId])
+}
+
+// ===================== WhatsApp oficial da HoraBoa (funil de vendas e atendimento) =====================
+
+/// Modelos de mensagem enviados para a Meta aprovar (um por variação do funil).
+model WaTemplate {
+  key            String   @id // d0, d1, d3_com, d3_sem, d6_com, d6_sem, d8, d15, d30, retomar
+  name           String   @unique // nome na Meta (muda a cada versão: horaboa_d3_com_v2)
+  version        Int      @default(1)
+  body           String // texto com {nome}, {negocio}, {n}, {falta}, {data}
+  // DRAFT (ainda não enviado) | PENDING | APPROVED | REJECTED | PAUSED | DISABLED | ERROR
+  status         String   @default("DRAFT")
+  metaId         String?
+  rejectedReason String?
+  // Versão aprovada em uso (continua valendo enquanto uma versão nova espera aprovação)
+  liveName       String?
+  liveBody       String?
+  updatedAt      DateTime @updatedAt
+}
+
+/// Liga e desliga cada passo do funil (dia 0, 1, 3, 6, 8, 15, 30).
+model FunnelStep {
+  day     Int     @id
+  enabled Boolean @default(true)
+}
+
+/// Cada mensagem do funil para cada dono (no máximo uma por passo).
+model FunnelSend {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day           Int
+  templateKey   String
+  // PENDING (tentar de novo) | SENT | FAILED | SKIPPED
+  status        String    @default("PENDING")
+  token         String    @unique // usado no link do botão (/f/<token>) para contar cliques
+  waId          String?   @unique
+  sentAt        DateTime?
+  deliveredAt   DateTime?
+  readAt        DateTime?
+  clickedAt     DateTime?
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime?
+  error         String?
+  createdAt     DateTime  @default(now())
+
+  @@unique([userId, day])
+  @@index([status, nextAttemptAt])
+  @@index([day, sentAt])
+}
+
+/// Conversa no WhatsApp da HoraBoa (uma por número).
+model WaConversation {
+  id            String      @id @default(cuid())
+  phone         String      @unique // só dígitos, com 55 e com o 9 do celular
+  name          String? // nome do perfil no WhatsApp
+  userId        String?
+  user          User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  lastMessageAt DateTime    @default(now())
+  lastInboundAt DateTime? // última mensagem da pessoa (janela de 24h da Meta)
+  lastPreview   String?
+  unread        Int         @default(0)
+  resolvedAt    DateTime?
+  createdAt     DateTime    @default(now())
+  messages      WaMessage[]
+
+  @@index([lastMessageAt])
+}
+
+model WaMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  conversation   WaConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  direction      String // IN | OUT
+  // TEXT | TEMPLATE | BUTTON | MEDIA | SYSTEM
+  kind           String         @default("TEXT")
+  body           String
+  templateKey    String?
+  funnelDay      Int?
+  buttons        Json? // textos dos botões (para mostrar no chat)
+  waId           String?        @unique
+  // SENT | DELIVERED | READ | FAILED | RECEIVED
+  status         String         @default("SENT")
+  error          String?
+  createdAt      DateTime       @default(now())
+
+  @@index([conversationId, createdAt])
 }

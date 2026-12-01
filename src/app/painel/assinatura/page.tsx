@@ -3,7 +3,7 @@ import { AlertTriangle, CalendarDays, CheckCircle2, CreditCard, Gift, Graduation
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { GRACE_DAYS, getAccessState, periodProgress } from "@/lib/subscription";
-import { monthlyEquivalentCents, PLAN_LIST, PLANS, TRIAL_DAYS, isPlanId } from "@/lib/plans";
+import { monthlyEquivalentCents, PLAN_LIST, PLANS, TRIAL_DAYS, isPlanId, promoPriceFor } from "@/lib/plans";
 import { formatMoney, whatsappLink } from "@/lib/format";
 import { SUPPORT_EMAIL } from "@/lib/brand";
 import { cardOnFile, ensureStripeSubscriptionExists, getStripe } from "@/lib/stripe";
@@ -52,6 +52,9 @@ export default async function SubscriptionPage({ searchParams }: Props) {
     hasCardSubscription ? cardOnFile(b.stripeSubscriptionId) : Promise.resolve(null),
   ]);
   const pendingPix = payments.find((p) => p.status === "PENDING" && p.method === "PIX");
+  // Oferta do funil (WhatsApp, dia 15): 1º mês do plano mensal com desconto
+  const promo = promoPriceFor(b, payments.some((p) => p.status === "PAID") || (await db.payment.count({ where: { businessId: b.id, status: "PAID" } })) > 0);
+  const promoUntil = promo && b.promoEndsAt ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone: TZ }).format(b.promoEndsAt) : null;
 
   // Situação do cartão escuro
   const status =
@@ -205,6 +208,15 @@ export default async function SubscriptionPage({ searchParams }: Props) {
 
       {!hasCardSubscription && (
         <>
+          {promo && (
+            <div className="as-promo" data-testid="promo">
+              <span className="as-promo-ic">🎁</span>
+              <div className="min-w-0">
+                <b>Sua oferta: o primeiro mês por {formatMoney(promo)}</b>
+                <small>No plano Mensal. Depois segue {formatMoney(PLANS.MONTHLY.priceCents)} por mês. Vale até {promoUntil}.</small>
+              </div>
+            </div>
+          )}
           <div className="as-sec" id="planos">
             <h2>{state.kind === "active" ? (canceled ? "Assinar de novo" : "Renovar ou trocar de plano") : "Escolha seu plano"}</h2>
             <span>Todos os planos têm tudo incluso</span>
@@ -216,8 +228,20 @@ export default async function SubscriptionPage({ searchParams }: Props) {
             defaultTaxId={b.taxId ?? ""}
             defaultPhone={b.billingPhone ?? b.phone ?? ""}
             currentPlanId={state.kind === "active" ? currentPlan?.id : null}
+            initialPlanId={promo ? "MONTHLY" : undefined}
             plans={PLAN_LIST.map((p) => {
               const save = PLANS.MONTHLY.priceCents * p.months - p.priceCents;
+              if (promo && p.id === "MONTHLY") {
+                return {
+                  id: p.id,
+                  name: p.name,
+                  months: p.months,
+                  price: `${formatMoney(promo)} no 1º mês`,
+                  perMonth: formatMoney(promo),
+                  highlight: "Sua oferta · 1º mês",
+                  note: `1º mês. Depois ${formatMoney(p.priceCents)} por mês`,
+                };
+              }
               return {
                 id: p.id,
                 name: p.name,

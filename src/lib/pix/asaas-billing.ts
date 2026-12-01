@@ -16,6 +16,8 @@ export async function startAsaasPix(opts: {
   planId: PlanId;
   taxId: string;
   phone: string;
+  /** Valor especial da 1ª cobrança (oferta do funil), em centavos. */
+  firstChargeCents?: number | null;
 }): Promise<string> {
   const { user, planId, taxId, phone } = opts;
   let b = opts.business;
@@ -60,7 +62,14 @@ export async function startAsaasPix(opts: {
     throw new AsaasBillingError("Não há cobrança em aberto agora. A próxima será gerada automaticamente antes do vencimento.");
   }
 
-  const payment = await upsertPayment(b, open);
+  // Oferta do funil: a 1ª cobrança sai pelo valor especial (as próximas seguem o valor do plano)
+  let charge = open;
+  if (opts.firstChargeCents && Math.round(open.value * 100) !== opts.firstChargeCents) {
+    charge = await asaas.updatePaymentValue(open.id, opts.firstChargeCents / 100);
+    await db.payment.updateMany({ where: { externalId: open.id }, data: { amountCents: opts.firstChargeCents, pixCopyPaste: null, pixQrCode: null } });
+  }
+
+  const payment = await upsertPayment(b, charge);
   if (!payment.pixCopyPaste) await fillPixCode(payment.id, open.id);
   return payment.id;
 }

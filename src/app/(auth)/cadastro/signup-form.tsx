@@ -5,6 +5,15 @@ import { useActionState } from "react";
 import { signup } from "../actions";
 import { ErrorBox, Field, GoButton, PasswordField } from "../fields";
 
+/** (11) 98765-4321 enquanto digita. */
+function maskPhone(value: string) {
+  const d = value.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "").slice(0, 11);
+  if (d.length <= 2) return d.length ? `(${d}` : "";
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
 export function SignupForm() {
   const [state, action] = useActionState(signup, undefined);
   const v = state?.values;
@@ -16,6 +25,20 @@ export function SignupForm() {
         <ErrorBox error={state?.error} />
         <Field id="name" label="Seu nome" icon="user" required autoComplete="name" placeholder="Seu nome" defaultValue={v?.name} key={`n${v?.name ?? ""}`} />
         <Field id="businessName" label="Nome do estabelecimento" icon="shop" required placeholder="Ex.: Barbearia do João" defaultValue={v?.businessName} key={`b${v?.businessName ?? ""}`} />
+        <Field
+          id="whatsapp"
+          label="Seu WhatsApp"
+          icon="phone"
+          type="tel"
+          inputMode="tel"
+          required
+          autoComplete="tel-national"
+          placeholder="(11) 98765-4321"
+          hint="A gente te manda dicas do teste por aqui. Dá para sair quando quiser."
+          onInput={(e) => (e.currentTarget.value = maskPhone(e.currentTarget.value))}
+          defaultValue={v?.whatsapp}
+          key={`w${v?.whatsapp ?? ""}`}
+        />
         <Field id="email" label="E-mail" icon="mail" type="email" required autoComplete="email" placeholder="voce@exemplo.com" defaultValue={v?.email} key={`e${v?.email ?? ""}`} />
         <PasswordField id="password" label="Senha" required minLength={8} autoComplete="new-password" placeholder="Crie uma senha" hint="Pelo menos 8 caracteres." />
         <label className="au-keep">

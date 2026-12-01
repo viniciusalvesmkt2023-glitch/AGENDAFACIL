@@ -1,0 +1,238 @@
+import "../whatsapp-admin.css";
+import { Ban, CheckCircle2, Clock, DollarSign, MessageCircle, RefreshCw, RotateCcw, Send, Shield, UserPlus } from "lucide-react";
+import { requireAdmin } from "@/lib/admin";
+import { db } from "@/lib/db";
+import { formatMoney } from "@/lib/format";
+import { PLANS } from "@/lib/plans";
+import { ensureFunnelSetup } from "@/lib/funnel";
+import { waCloudConfigured } from "@/lib/wa-cloud";
+import { FUNNEL_DAYS, MARKETING_MSG_CENTS, PROMO_DAYS, PROMO_PRICE_CENTS, templatesForDay, TEMPLATES, VARS } from "@/lib/funnel-rules";
+import { nowInTimezone, localToUtc } from "@/lib/time";
+import { WaBubble } from "../wa-bubble";
+import { refreshStatus, submitAll, toggleStep } from "./actions";
+import { TemplateEditor } from "./template-editor";
+
+export const metadata = { title: "Funil · Admin HoraBoa" };
+
+type Props = { searchParams: Promise<{ ok?: string; erro?: string; n?: string }> };
+
+const DAY = 86_400_000;
+const DAY_COLOR: Record<number, string> = { 0: "ad-g-brand", 1: "ad-g-blue", 3: "ad-g-purple", 6: "ad-g-green", 8: "ad-g-teal", 15: "ad-g-amber", 30: "ad-g-gray" };
+const WHEN: Record<number, string> = {
+  0: "Na hora do cadastro · todo mundo",
+  1: "Dia seguinte · só quem não terminou a configuração",
+  3: "Dia 3 · texto muda se já teve agendamento",
+  6: "Véspera do fim do teste · principal venda",
+  8: "Dia seguinte ao fim do teste · quem não assinou",
+  15: "Uma semana depois · quem não assinou",
+  30: "Última mensagem · quem não assinou",
+};
+const STATUS: Record<string, [string, string]> = {
+  APPROVED: ["ad-p-ok", "✓ Aprovada pela Meta"],
+  PENDING: ["ad-p-trial", "Em análise na Meta"],
+  IN_APPEAL: ["ad-p-trial", "Em recurso na Meta"],
+  REJECTED: ["ad-p-off", "Recusada pela Meta"],
+  PAUSED: ["ad-p-late", "Pausada pela Meta"],
+  DISABLED: ["ad-p-off", "Desativada pela Meta"],
+  DRAFT: ["ad-p-gray", "Ainda não enviada"],
+  ERROR: ["ad-p-off", "Erro ao enviar"],
+};
+const MSG: Record<string, string> = {
+  enviados: "Modelos enviados para a Meta. A aprovação costuma levar de alguns minutos a algumas horas.",
+  sync: "Situação dos modelos atualizada.",
+};
+const ERR: Record<string, string> = {
+  config: "O WhatsApp oficial ainda não está configurado. Siga o passo a passo abaixo.",
+  envio: "Alguns modelos não foram aceitos pela Meta. Veja o motivo em cada mensagem.",
+  sync: "Não foi possível consultar a Meta agora. Tente de novo em alguns minutos.",
+};
+const EXAMPLE = TEMPLATES[0].example;
+
+/** Funil de vendas pelo WhatsApp oficial: passos, textos, situação na Meta e resultados. */
+export default async function FunnelPage({ searchParams }: Props) {
+  await requireAdmin();
+  const { ok, erro, n } = await searchParams;
+  await ensureFunnelSetup();
+  const now = new Date();
+  const since = new Date(now.getTime() - 30 * DAY);
+  const todayStart = localToUtc(nowInTimezone().date, 0);
+
+  const [templates, steps, cohort, sends30, sentToday, configured] = await Promise.all([
+    db.waTemplate.findMany(),
+    db.funnelStep.findMany(),
+    db.user.findMany({
+      where: { whatsapp: { not: null }, createdAt: { gte: since } },
+      select: {
+        id: true,
+        business: { select: { subscriptionStatus: true, payments: { where: { status: "PAID" }, orderBy: { createdAt: "asc" }, take: 1, select: { createdAt: true, paidAt: true } } } },
+        funnelSends: { where: { sentAt: { not: null } }, select: { day: true, sentAt: true } },
+        waConversations: { where: { lastInboundAt: { not: null } }, select: { id: true }, take: 1 },
+      },
+    }),
+    db.funnelSend.findMany({ where: { sentAt: { gte: since } }, select: { day: true, readAt: true, clickedAt: true } }),
+    db.funnelSend.count({ where: { sentAt: { gte: todayStart } } }),
+    Promise.resolve(waCloudConfigured()),
+  ]);
+
+  const byKey = new Map(templates.map((t) => [t.key, t]));
+  const enabled = new Map(steps.map((s) => [s.day, s.enabled]));
+  const subscribedUsers = cohort.filter((u) => u.business.payments.length > 0 || u.business.subscriptionStatus === "ACTIVE");
+  const replied = cohort.filter((u) => u.waConversations.length > 0).length;
+  const cost = sends30.length * MARKETING_MSG_CENTS;
+
+  // Quem assinou: conta para a última mensagem do funil recebida antes de pagar
+  const wins: Record<number, number> = {};
+  for (const u of subscribedUsers) {
+    const paidAt = u.business.payments[0]?.paidAt ?? u.business.payments[0]?.createdAt ?? now;
+    const last = u.funnelSends.filter((s) => s.sentAt! <= paidAt).sort((a, b) => b.sentAt!.getTime() - a.sentAt!.getTime())[0];
+    if (last) wins[last.day] = (wins[last.day] ?? 0) + 1;
+  }
+  const stat = (day: number) => {
+    const s = sends30.filter((x) => x.day === day);
+    return { sent: s.length, read: s.filter((x) => x.readAt).length, clicked: s.filter((x) => x.clickedAt).length, won: wins[day] ?? 0 };
+  };
+  const totalWins = Object.values(wins).reduce((a, b) => a + b, 0);
+  const maxWin = Math.max(1, ...Object.values(wins));
+  const pending = templates.filter((t) => t.status === "DRAFT" || t.status === "ERROR").length;
+
+  return (
+    <section className="ad-view on">
+      <div className="ad-top">
+        <div>
+          <h1>Funil de vendas</h1>
+          <p>Mensagens automáticas do teste grátis no WhatsApp da HoraBoa · últimos 30 dias</p>
+        </div>
+        <div className={`wc-num ${configured ? "" : "off"}`}>
+          <span className="ad-ic ad-g-wa"><MessageCircle /></span>
+          <span>
+            <b>{configured ? "WhatsApp HoraBoa · conectado" : "WhatsApp oficial não configurado"}</b>
+            <small>{configured ? `Hoje: ${sentToday} ${sentToday === 1 ? "pessoa chamada" : "pessoas chamadas"} pelo funil` : "As mensagens ficam esperando até configurar"}</small>
+          </span>
+        </div>
+      </div>
+      {ok && MSG[ok] && <p className="wc-ok" role="status">✓ {MSG[ok]}{ok === "enviados" && n ? ` (${n})` : ""}</p>}
+      {erro && ERR[erro] && <p className="wc-err" role="alert">{ERR[erro]}{erro === "envio" && n ? ` (${n} com erro)` : ""}</p>}
+
+      <div className="ad-grid ad-kpis">
+        <div className="ad-card ad-kpi wc-kpi"><span className="ad-ic ad-g-blue"><UserPlus /></span><small>Entraram no funil</small><b>{cohort.length}</b><em>todo mundo que criou conta</em></div>
+        <div className="ad-card ad-kpi wc-kpi"><span className="ad-ic ad-g-green"><CheckCircle2 /></span><small>Assinaram</small><b>{subscribedUsers.length}</b><em>{cohort.length ? `${Math.round((subscribedUsers.length / cohort.length) * 100)}% de quem entrou` : "ainda sem cadastros"}</em></div>
+        <div className="ad-card ad-kpi wc-kpi"><span className="ad-ic ad-g-purple"><MessageCircle /></span><small>Responderam</small><b>{replied}</b><em>conversas abertas</em></div>
+        <div className="ad-card ad-kpi wc-kpi"><span className="ad-ic ad-g-amber"><DollarSign /></span><small>Custo na Meta (aprox.)</small><b>{formatMoney(cost)}</b><em>{subscribedUsers.length ? `${formatMoney(Math.round(cost / subscribedUsers.length))} por assinatura` : `${formatMoney(MARKETING_MSG_CENTS)} por mensagem`}</em></div>
+      </div>
+
+      {!configured && (
+        <div className="ad-card wc-setup">
+          <h3>Como ligar o WhatsApp oficial</h3>
+          <ol>
+            <li>No app da HoraBoa em <b>developers.facebook.com</b>, gere o <b>token permanente</b> (usuário do sistema) e copie o <b>ID do número</b> e o <b>ID da conta do WhatsApp</b>.</li>
+            <li>Na Vercel, em Settings → Environment Variables, crie: <code>WA_CLOUD_TOKEN</code>, <code>WA_PHONE_NUMBER_ID</code>, <code>WA_WABA_ID</code>, <code>WA_APP_SECRET</code> (chave secreta do app) e <code>WA_VERIFY_TOKEN</code> (uma senha que você inventa).</li>
+            <li>No app da Meta, em WhatsApp → Configuração, coloque o webhook <code>https://horaboa.com/api/whatsapp/oficial</code> com a mesma senha do <code>WA_VERIFY_TOKEN</code> e assine os campos <b>messages</b> e <b>message_template_status_update</b>.</li>
+            <li>Volte aqui e toque em <b>Enviar modelos para a Meta</b>.</li>
+          </ol>
+        </div>
+      )}
+
+      <div className="wc-acts" style={{ marginTop: 14 }}>
+        <form action={submitAll}>
+          <button className="wc-btn ad-g-brand"><Send /> Enviar modelos para a Meta{pending ? ` (${pending})` : ""}</button>
+        </form>
+        <form action={refreshStatus}>
+          <button className="wc-btn"><RefreshCw /> Atualizar situação</button>
+        </form>
+      </div>
+
+      <div className="wc-fgrid">
+        <div className="ad-card">
+          {FUNNEL_DAYS.map((day) => {
+            const on = enabled.get(day) ?? true;
+            const s = stat(day);
+            const defs = templatesForDay(day);
+            return (
+              <div className={`wc-step ${on ? "" : "off"}`} key={day} data-testid={`step-${day}`}>
+                <div className={`wc-dayb ${DAY_COLOR[day]}`}><small>Dia</small><b>{day}</b></div>
+                <div className="wc-sc">
+                  <div className="wc-sh">
+                    <span className="wc-t"><b>{defs[0].label}</b><small>{WHEN[day]}</small></span>
+                    <form action={toggleStep}>
+                      <input type="hidden" name="day" value={day} />
+                      <button className="wc-sw" role="switch" aria-checked={on} aria-label={`${on ? "Desligar" : "Ligar"} a mensagem do dia ${day}`} />
+                    </form>
+                  </div>
+                  <div className="wc-stats">
+                    <div><span>Enviadas</span><b>{s.sent}</b></div>
+                    <div><span>Lidas</span><b>{s.sent ? `${Math.round((s.read / s.sent) * 100)}%` : "–"}</b></div>
+                    <div><span>Clicaram</span><b>{s.clicked}</b></div>
+                    <div className="win"><span>Assinaram</span><b>{s.won}</b></div>
+                  </div>
+                  {day === 15 && (
+                    <div className="wc-offer">
+                      <b>{formatMoney(PROMO_PRICE_CENTS)}</b>
+                      <span>no primeiro mês para quem recebe esta mensagem. Depois segue {formatMoney(PLANS.MONTHLY.priceCents)} por mês. Vale {PROMO_DAYS} dias.</span>
+                    </div>
+                  )}
+                  {defs.map((def) => {
+                    const t = byKey.get(def.key)!;
+                    const [cls, label] = STATUS[t.status] ?? ["ad-p-gray", t.status];
+                    const usingOld = t.liveName && t.liveName !== t.name;
+                    return (
+                      <details className="wc-var-box" key={def.key}>
+                        <summary>
+                          {def.variant && <span>{def.variant}</span>}
+                          <span className={`ad-pill ${cls}`}>{label}</span>
+                          <span className="ad-pill ad-p-gray">Marketing · {formatMoney(MARKETING_MSG_CENTS)}</span>
+                          <span className="wc-open">Ver e editar</span>
+                        </summary>
+                        {t.rejectedReason && <p className="wc-err">Motivo: {t.rejectedReason}</p>}
+                        {usingOld && <p className="wc-ok" style={{ background: "rgba(59,130,246,.1)", color: "#1d4ed8" }}>Enquanto a versão nova está em análise, continua saindo a versão aprovada.</p>}
+                        <div className="wc-prev wc-wall">
+                          <WaBubble body={t.body} from="HoraBoa" time="10:00" highlightVars buttons={[...(def.link ? [def.link.text] : []), ...def.quick]} />
+                        </div>
+                        <TemplateEditor templateKey={def.key} body={t.body} />
+                      </details>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="wc-rules">
+          <div className="ad-card">
+            <h3 style={{ marginBottom: 10 }}><span className="ad-ic ad-g-brand" style={{ width: 30, height: 30, borderRadius: 10, display: "grid", placeItems: "center" }}><Shield style={{ width: 15, height: 15 }} /></span>Regras para não virar spam</h3>
+            <div className="wc-rules">
+              <div className="wc-rule"><span className="ad-ic ad-g-green"><CheckCircle2 /></span><span><b>Assinou, parou</b><small>O funil acaba na hora em que a pessoa assina.</small></span></div>
+              <div className="wc-rule"><span className="ad-ic ad-g-purple"><MessageCircle /></span><span><b>Respondeu, pausa 2 dias</b><small>Para você conversar sem mensagem automática no meio.</small></span></div>
+              <div className="wc-rule"><span className="ad-ic ad-g-red"><Ban /></span><span><b>&quot;Parar mensagens&quot;</b><small>Nunca mais recebe nada do funil.</small></span></div>
+              <div className="wc-rule"><span className="ad-ic ad-g-blue"><Clock /></span><span><b>Horário educado</b><small>9h às 11h30 e 14h às 17h, de segunda a sábado.</small></span></div>
+              <div className="wc-rule"><span className="ad-ic ad-g-amber"><RotateCcw /></span><span><b>Dia cheio</b><small>Se a Meta recusar pelo limite, tenta de novo no dia seguinte.</small></span></div>
+            </div>
+          </div>
+          <div className="ad-card">
+            <h3>Quem assinou depois de cada mensagem</h3>
+            <div className="wc-bars">
+              {FUNNEL_DAYS.map((day) => (
+                <div key={day}>
+                  <span>Dia {day} · {templatesForDay(day)[0].label}</span>
+                  <b>{wins[day] ?? 0}</b>
+                  <i><em style={{ width: `${((wins[day] ?? 0) / maxWin) * 100}%` }} /></i>
+                </div>
+              ))}
+            </div>
+            <p style={{ margin: "10px 0 0", fontSize: 12, color: "var(--muted)" }}>
+              {totalWins} {totalWins === 1 ? "assinatura" : "assinaturas"}, contadas na última mensagem recebida antes de pagar.
+            </p>
+          </div>
+          <div className="ad-card">
+            <h3>Variáveis dos textos</h3>
+            <div className="wc-kv" style={{ marginTop: 10 }}>
+              {Object.entries(VARS).map(([k, v]) => (
+                <div key={k}><span>{`{${k}}`}</span><b style={{ fontWeight: 600 }}>{v.replace(/ \(ex\..*\)$/, "")} · ex.: {EXAMPLE[k]}</b></div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,130 @@
+import "server-only";
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+// Cliente da API oficial do WhatsApp (Meta Cloud API), usada só pelo número da HoraBoa
+// para o funil de vendas e o atendimento. Os avisos dos salões continuam pela Evolution API.
+//
+// Variáveis de ambiente:
+//   WA_CLOUD_TOKEN       token permanente do usuário do sistema (Meta Business)
+//   WA_PHONE_NUMBER_ID   ID do número de telefone (Configuração da API)
+//   WA_WABA_ID           ID da conta do WhatsApp (para criar os modelos de mensagem)
+//   WA_APP_SECRET        chave secreta do app (confere a assinatura do webhook)
+//   WA_VERIFY_TOKEN      senha que você inventa e cola no webhook do app
+//   WA_GRAPH_URL         opcional (padrão https://graph.facebook.com/v21.0)
+
+export function waCloudConfigured(): boolean {
+  return !!(process.env.WA_CLOUD_TOKEN && process.env.WA_PHONE_NUMBER_ID);
+}
+
+export class WaCloudError extends Error {
+  constructor(message: string, readonly code?: number, readonly status?: number) {
+    super(message);
+  }
+}
+
+/** Erros de limite: tentar de novo no dia seguinte em vez de desistir. */
+export const RETRY_LATER_CODES = new Set([130429, 131048, 131049, 131056, 131047]);
+
+const graph = () => (process.env.WA_GRAPH_URL || "https://graph.facebook.com/v21.0").replace(/\/$/, "");
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = process.env.WA_CLOUD_TOKEN;
+  if (!token) throw new WaCloudError("WhatsApp oficial não configurado");
+  let res: Response;
+  try {
+    res = await fetch(`${graph()}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch (e) {
+    throw new WaCloudError(`Meta indisponível: ${(e as Error).message}`);
+  }
+  const data = (await res.json().catch(() => null)) as { error?: { message?: string; code?: number; error_data?: { details?: string } } } | null;
+  if (!res.ok || data?.error) {
+    const err = data?.error;
+    throw new WaCloudError(err?.error_data?.details || err?.message || `Erro ${res.status} na Meta`, err?.code, res.status);
+  }
+  return data as T;
+}
+
+type SendResult = { messages?: { id: string }[] };
+
+export async function sendCloudText(to: string, body: string): Promise<string> {
+  const r = await call<SendResult>("POST", `/${process.env.WA_PHONE_NUMBER_ID}/messages`, {
+    messaging_product: "whatsapp",
+    to,
+    type: "text",
+    text: { body, preview_url: true },
+  });
+  return r.messages?.[0]?.id ?? "";
+}
+
+export async function sendCloudTemplate(opts: { to: string; name: string; params: string[]; urlParam?: string }): Promise<string> {
+  const components: unknown[] = [];
+  if (opts.params.length) components.push({ type: "body", parameters: opts.params.map((text) => ({ type: "text", text })) });
+  if (opts.urlParam) components.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: opts.urlParam }] });
+  const r = await call<SendResult>("POST", `/${process.env.WA_PHONE_NUMBER_ID}/messages`, {
+    messaging_product: "whatsapp",
+    to: opts.to,
+    type: "template",
+    template: { name: opts.name, language: { code: "pt_BR" }, components },
+  });
+  return r.messages?.[0]?.id ?? "";
+}
+
+/** Marca a mensagem recebida como lida (os dois tracinhos azuis para a pessoa). */
+export async function markCloudRead(messageId: string) {
+  await call("POST", `/${process.env.WA_PHONE_NUMBER_ID}/messages`, { messaging_product: "whatsapp", status: "read", message_id: messageId }).catch(() => null);
+}
+
+export type TemplateSpec = {
+  name: string;
+  text: string; // com {{1}}, {{2}}...
+  examples: string[];
+  link?: { text: string; url: string; example: string }; // url termina em {{1}}
+  quick: string[];
+};
+
+/** Envia um modelo de mensagem para a Meta aprovar. */
+export async function createCloudTemplate(t: TemplateSpec): Promise<{ id: string; status: string }> {
+  const waba = process.env.WA_WABA_ID;
+  if (!waba) throw new WaCloudError("Falta o WA_WABA_ID (ID da conta do WhatsApp).");
+  const buttons = [
+    ...(t.link ? [{ type: "URL", text: t.link.text, url: t.link.url, example: [t.link.example] }] : []),
+    ...t.quick.map((text) => ({ type: "QUICK_REPLY", text })),
+  ];
+  const r = await call<{ id: string; status: string }>("POST", `/${waba}/message_templates`, {
+    name: t.name,
+    language: "pt_BR",
+    category: "MARKETING",
+    components: [
+      { type: "BODY", text: t.text, ...(t.examples.length ? { example: { body_text: [t.examples] } } : {}) },
+      ...(buttons.length ? [{ type: "BUTTONS", buttons }] : []),
+    ],
+  });
+  return { id: r.id, status: r.status };
+}
+
+/** Situação atual dos modelos na Meta (APPROVED, PENDING, REJECTED...). */
+export async function listCloudTemplates(): Promise<{ name: string; status: string; id: string; rejected_reason?: string }[]> {
+  const waba = process.env.WA_WABA_ID;
+  if (!waba) return [];
+  const r = await call<{ data?: { name: string; status: string; id: string; rejected_reason?: string }[] }>(
+    "GET",
+    `/${waba}/message_templates?fields=name,status,id,rejected_reason&limit=200`,
+  );
+  return r.data ?? [];
+}
+
+/** Confere a assinatura do webhook (cabeçalho X-Hub-Signature-256). */
+export function validWebhookSignature(rawBody: string, header: string | null): boolean {
+  const secret = process.env.WA_APP_SECRET;
+  if (!secret || !header?.startsWith("sha256=")) return false;
+  const expected = createHmac("sha256", secret).update(rawBody).digest("hex");
+  const a = Buffer.from(header.slice(7));
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}

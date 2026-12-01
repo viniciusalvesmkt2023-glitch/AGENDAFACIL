@@ -6,7 +6,7 @@ import { startCardCheckout, startPixPayment } from "./actions";
 import { FormMessage } from "@/components/ui";
 import { useFormStatus } from "react-dom";
 
-type PlanView = { id: string; name: string; months: number; price: string; perMonth: string; highlight?: string; savings?: string };
+type PlanView = { id: string; name: string; months: number; price: string; perMonth: string; highlight?: string; savings?: string; note?: string };
 
 function GoButton({ children, pending }: { children: React.ReactNode; pending: string }) {
   const { pending: busy } = useFormStatus();
@@ -26,6 +26,7 @@ export function PlanPicker({
   defaultPhone,
   pixRecurring = false,
   currentPlanId,
+  initialPlanId,
 }: {
   plans: PlanView[];
   cardEnabled: boolean;
@@ -34,8 +35,9 @@ export function PlanPicker({
   defaultPhone: string;
   pixRecurring?: boolean;
   currentPlanId?: string | null;
+  initialPlanId?: string;
 }) {
-  const [plan, setPlan] = useState(plans[plans.length - 1].id);
+  const [plan, setPlan] = useState(initialPlanId ?? plans[plans.length - 1].id);
   const [method, setMethod] = useState<"CARD" | "PIX">(cardEnabled || !pixEnabled ? "CARD" : "PIX");
   const [cardState, cardAction] = useActionState(startCardCheckout, undefined);
   const [pixState, pixAction] = useActionState(startPixPayment, undefined);
@@ -52,7 +54,7 @@ export function PlanPicker({
               <span className="as-rd" />
             </div>
             <div className="as-pr">{p.perMonth}<small>/mês</small></div>
-            <div className="as-tt">{p.months === 1 ? "Cobrado todo mês" : p.months === 12 ? `${p.price} por ano` : `${p.price} a cada ${p.months} meses`}</div>
+            <div className="as-tt">{p.note ? p.note : p.months === 1 ? "Cobrado todo mês" : p.months === 12 ? `${p.price} por ano` : `${p.price} a cada ${p.months} meses`}</div>
             {p.savings && <span className="as-sv">Você economiza {p.savings}</span>}
           </button>
         ))}

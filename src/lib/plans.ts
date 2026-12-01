@@ -33,3 +33,17 @@ export function discountPercent(plan: Plan): number {
   const full = PLANS.MONTHLY.priceCents * plan.months;
   return Math.round((1 - plan.priceCents / full) * 100);
 }
+
+/**
+ * Oferta do funil (mensagem do dia 15): 1º mês do plano mensal por um preço especial.
+ * Vale até promoEndsAt e só para quem nunca pagou.
+ */
+export function promoPriceFor(
+  b: { promoPriceCents: number | null; promoEndsAt: Date | null; subscriptionStatus: string },
+  paidBefore: boolean,
+  now: Date = new Date(),
+): number | null {
+  if (!b.promoPriceCents || !b.promoEndsAt || b.promoEndsAt <= now) return null;
+  if (paidBefore || b.subscriptionStatus === "ACTIVE") return null;
+  return b.promoPriceCents < PLANS.MONTHLY.priceCents ? b.promoPriceCents : null;
+}

@@ -2,10 +2,13 @@
 
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { createSession, destroySession } from "@/lib/auth";
-import { slugify } from "@/lib/format";
+import { formatPhone, slugify } from "@/lib/format";
+import { canonicalPhone, isBrMobile } from "@/lib/funnel-rules";
+import { sendFunnelStep } from "@/lib/funnel";
 import { RESERVED_SLUGS } from "@/lib/brand";
 import { TRIAL_DAYS } from "@/lib/plans";
 
@@ -23,6 +26,7 @@ function keep(formData: FormData): Record<string, string> {
 const signupSchema = z.object({
   name: z.string().trim().min(2, "Informe seu nome."),
   businessName: z.string().trim().min(2, "Informe o nome do estabelecimento."),
+  whatsapp: z.string().trim().refine(isBrMobile, "Informe um WhatsApp com DDD, ex.: (11) 98765-4321."),
   email: z.string().trim().toLowerCase().email("E-mail inválido."),
   password: z.string().min(8, "A senha precisa ter pelo menos 8 caracteres."),
   acceptTerms: z.literal("on", { message: "É preciso aceitar os Termos de Uso e a Política de Privacidade." }),
@@ -43,6 +47,7 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
   const parsed = signupSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message, values: keep(formData) };
   const { name, businessName, email, password } = parsed.data;
+  const whatsapp = canonicalPhone(parsed.data.whatsapp);
 
   if (await db.user.findUnique({ where: { email } })) {
     return { error: "Já existe uma conta com este e-mail.", values: keep(formData) };
@@ -55,6 +60,8 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
     const business = await tx.business.create({
       data: {
         name: businessName,
+        // O WhatsApp do dono já vem preenchido como contato do estabelecimento (dá para trocar na configuração)
+        phone: formatPhone(whatsapp),
         // Link provisório: o dono escolhe o definitivo no passo 2 da configuração
         slug,
         trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 86_400_000),
@@ -73,10 +80,12 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
     });
     // O dono já entra como primeiro profissional
     await tx.professional.create({ data: { businessId: business.id, name } });
-    return tx.user.create({ data: { name, email, passwordHash, businessId: business.id, termsAcceptedAt: new Date() } });
+    return tx.user.create({ data: { name, email, whatsapp, passwordHash, businessId: business.id, termsAcceptedAt: new Date() } });
   });
 
   await createSession({ userId: user.id, businessId: user.businessId, sessionVersion: user.sessionVersion });
+  // Boas-vindas no WhatsApp da HoraBoa (funil de vendas), sem atrasar a entrada no painel
+  after(() => sendFunnelStep(user.id, 0).catch((e) => console.error("[funil] boas-vindas", e)));
   // Abre a configuração guiada (5 passos)
   redirect("/comecar");
 }

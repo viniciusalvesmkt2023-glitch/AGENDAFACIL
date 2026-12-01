@@ -11,13 +11,16 @@ export const metadata = { title: "Admin · HoraBoa", robots: { index: false } };
 /** Painel admin do HoraBoa (só para os e-mails em ADMIN_EMAILS). */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requireAdmin();
-  const pending = await db.payment.count({ where: { status: "PENDING", createdAt: { gte: new Date(Date.now() - 86_400_000) } } });
+  const [pending, unread] = await Promise.all([
+    db.payment.count({ where: { status: "PENDING", createdAt: { gte: new Date(Date.now() - 86_400_000) } } }),
+    db.waConversation.count({ where: { unread: { gt: 0 } } }),
+  ]);
   return (
     <div className="ad">
       <div className="ad-app">
         <aside className="ad-side" aria-label="Menu do admin">
           <Link href="/admin" className="ad-brand"><BrandIcon className="h-[30px] w-[30px]" />Hora<span>Boa</span><em>ADMIN</em></Link>
-          <AdminSideNav pending={pending} />
+          <AdminSideNav pending={pending} unread={unread} />
           <div className="ad-me">
             <span className="ad-av ad-g-brand">{user.name.charAt(0).toUpperCase()}</span>
             <div className="min-w-0"><b className="truncate">{user.name.split(" ")[0]}</b><span className="block truncate">{user.email}</span></div>
@@ -26,7 +29,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </aside>
         <main className="ad-main">{children}</main>
       </div>
-      <AdminTabs />
+      <AdminTabs unread={unread} />
     </div>
   );
 }

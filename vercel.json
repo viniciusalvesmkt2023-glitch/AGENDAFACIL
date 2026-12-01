@@ -3,6 +3,7 @@
   "regions": ["gru1"],
   "crons": [
     { "path": "/api/cron/lembretes", "schedule": "*/15 * * * *" },
-    { "path": "/api/cron/pagamentos", "schedule": "*/15 * * * *" }
+    { "path": "/api/cron/pagamentos", "schedule": "*/15 * * * *" },
+    { "path": "/api/cron/funil", "schedule": "*/15 * * * *" }
   ]
 }

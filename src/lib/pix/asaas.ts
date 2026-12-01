@@ -124,6 +124,9 @@ export const asaas = {
   subscriptionPayments: (id: string, status?: string) =>
     call<{ data: AsaasPayment[] }>("GET", `/subscriptions/${encodeURIComponent(id)}/payments${status ? `?status=${status}` : ""}`),
 
+  /** Muda o valor de uma cobrança em aberto (ex.: 1º mês com a oferta do funil). */
+  updatePaymentValue: (id: string, value: number) => call<AsaasPayment>("POST", `/payments/${encodeURIComponent(id)}`, { value }),
+
   getPayment: (id: string) => call<AsaasPayment>("GET", `/payments/${encodeURIComponent(id)}`),
 
   pixQrCode: (paymentId: string) =>

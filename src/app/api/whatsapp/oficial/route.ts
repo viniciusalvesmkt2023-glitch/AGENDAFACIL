@@ -1,0 +1,38 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { handleCloudWebhook, type WaWebhookBody } from "@/lib/funnel";
+import { validWebhookSignature } from "@/lib/wa-cloud";
+
+// Webhook do WhatsApp oficial da HoraBoa (Meta). No app da Meta:
+//   URL de retorno:      https://<seu-domínio>/api/whatsapp/oficial
+//   Token de verificação: o mesmo valor de WA_VERIFY_TOKEN
+//   Campos assinados:     messages e message_template_status_update
+
+/** A Meta confere o endereço uma vez, ao salvar o webhook. */
+export function GET(req: NextRequest) {
+  const p = req.nextUrl.searchParams;
+  const expected = process.env.WA_VERIFY_TOKEN;
+  if (p.get("hub.mode") === "subscribe" && expected && p.get("hub.verify_token") === expected) {
+    return new Response(p.get("hub.challenge") ?? "", { status: 200 });
+  }
+  return new Response("Token inválido", { status: 403 });
+}
+
+export async function POST(req: NextRequest) {
+  const raw = await req.text();
+  if (!validWebhookSignature(raw, req.headers.get("x-hub-signature-256"))) {
+    return NextResponse.json({ error: "Assinatura inválida" }, { status: 401 });
+  }
+  let body: WaWebhookBody;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+  }
+  try {
+    await handleCloudWebhook(body);
+  } catch (e) {
+    // Responde 200 mesmo assim: a Meta reenvia em caso de erro e o problema seria repetido
+    console.error("[whatsapp oficial] erro no webhook", e);
+  }
+  return NextResponse.json({ ok: true });
+}

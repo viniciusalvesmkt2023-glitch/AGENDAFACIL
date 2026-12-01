@@ -33,6 +33,8 @@ export default async function AdminClient({ params }: Props) {
   });
   if (!b) notFound();
   const owner = b.users[0];
+  // Conversa no WhatsApp oficial da HoraBoa (funil de vendas)
+  const conversation = owner?.whatsapp ? await db.waConversation.findUnique({ where: { phone: owner.whatsapp }, select: { id: true } }) : null;
   const state = getAccessState(b);
   const status = clientStatus(state);
   const plan = b.plan ?? b.asaasPlan;
@@ -80,6 +82,9 @@ export default async function AdminClient({ params }: Props) {
                 <a className="ad-act ad-g-wa" target="_blank" rel="noopener noreferrer" href={whatsappLink(b.phone, `Olá, ${owner?.name.split(" ")[0] ?? ""}! Aqui é do HoraBoa.`)}><MessageCircle /> WhatsApp do dono</a>
               ) : (
                 <span className="ad-act ad-soft" style={{ opacity: 0.6 }}>Sem telefone</span>
+              )}
+              {conversation && (
+                <Link className="ad-act ad-soft" href={`/admin/conversas?c=${conversation.id}`}><MessageCircle /> Abrir conversa</Link>
               )}
               <a className="ad-act ad-soft" target="_blank" href={`/${b.slug}`}><ExternalLink /> Ver página</a>
             </div>
@@ -146,6 +151,8 @@ export default async function AdminClient({ params }: Props) {
               <span>Dono</span><b>{owner?.name ?? "—"}</b>
               <span>E-mail</span><b>{owner?.email ?? "—"}</b>
               <span>Telefone</span><b>{b.phone ? formatPhone(b.phone) : "—"}</b>
+              <span>WhatsApp do dono</span><b>{owner?.whatsapp ? formatPhone(owner.whatsapp) : "—"}</b>
+              <span>Funil no WhatsApp</span><b>{!owner?.whatsapp ? "Fora (sem WhatsApp)" : owner.funnelOptOutAt ? "Saiu do funil" : "Participando"}</b>
               <span>WhatsApp do negócio</span><b>{b.whatsappStatus === "CONNECTED" ? "Conectado ✓" : b.whatsappConnectedAt ? "Desconectado" : "Nunca conectou"}</b>
               <span>Cliente desde</span><b>{fmt(b.createdAt)}</b>
               <span>Profissionais · serviços</span><b>{b._count.professionals} · {b._count.services}</b>

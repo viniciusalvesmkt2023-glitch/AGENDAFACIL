@@ -144,3 +144,9 @@
 .pn .as-pl.on .as-pr small, .pn .as-pl.on .as-tt, .pn .as-pl.on .as-nm small { color: rgba(255,255,255,.85); }
 .pn .as-pl.on .as-sv { color: #fff; background: rgba(255,255,255,.2); }
 }
+
+/* oferta do funil (1º mês com desconto) */
+.pn .as-promo { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 14px 16px; border-radius: 20px; color: #fff;
+  background: linear-gradient(135deg, #22c55e, #15803d); box-shadow: 0 14px 32px rgba(22,163,74,.28); }
+.pn .as-promo-ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; background: rgba(255,255,255,.2); flex-shrink: 0; }
+.pn .as-promo b { display: block; font-size: 15.5px; } .pn .as-promo small { display: block; margin-top: 2px; font-size: 13px; color: rgba(255,255,255,.9); }

@@ -5,7 +5,8 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { appUrl, APP_NAME } from "@/lib/brand";
 import { isValidTaxId } from "@/lib/format";
-import { isPlanId, PLANS } from "@/lib/plans";
+import { isPlanId, PLANS, promoPriceFor, type PlanId } from "@/lib/plans";
+import type Stripe from "stripe";
 import { getStripe } from "@/lib/stripe";
 import { getPixProvider } from "@/lib/pix";
 import { AsaasBillingError, cancelAsaasSubscription, startAsaasPix } from "@/lib/pix/asaas-billing";
@@ -13,6 +14,23 @@ import { AsaasBillingError, cancelAsaasSubscription, startAsaasPix } from "@/lib
 export type BillingState = { error?: string | null } | undefined;
 
 const DAY = 86_400_000;
+
+/** Valor da oferta do funil para este plano (só o mensal, só no 1º pagamento), ou null. */
+async function promoFor(business: { id: string; promoPriceCents: number | null; promoEndsAt: Date | null; subscriptionStatus: string }, planId: PlanId) {
+  if (planId !== "MONTHLY") return null;
+  const paid = await db.payment.count({ where: { businessId: business.id, status: "PAID" } });
+  return promoPriceFor(business, paid > 0);
+}
+
+/** Cupom da Stripe que deixa o 1º mês pelo valor da oferta (criado uma vez e reaproveitado). */
+async function promoCoupon(stripe: Stripe, promoCents: number): Promise<string> {
+  const off = PLANS.MONTHLY.priceCents - promoCents;
+  const id = `horaboa_1mes_${promoCents}`;
+  const existing = await stripe.coupons.retrieve(id).catch(() => null);
+  if (existing && !existing.deleted) return existing.id;
+  const c = await stripe.coupons.create({ id, amount_off: off, currency: "brl", duration: "once", name: `1º mês por ${(promoCents / 100).toFixed(2).replace(".", ",")}` });
+  return c.id;
+}
 
 // ---------- Cartão (Stripe) ----------
 
@@ -57,8 +75,12 @@ export async function startCardCheckout(_: BillingState, formData: FormData): Pr
   );
   const trialEnd = paidUntil > Date.now() + 2 * DAY ? Math.floor(paidUntil / 1000) : undefined;
 
+  const promo = await promoFor(business, plan.id);
+  const coupon = promo ? await promoCoupon(stripe, promo).catch((e) => (console.error("[stripe] cupom da oferta", e), null)) : null;
+
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
+    ...(coupon ? { discounts: [{ coupon }] } : {}),
     customer: customerId,
     client_reference_id: business.id,
     locale: "pt-BR",
@@ -145,7 +167,7 @@ export async function startPixPayment(_: BillingState, formData: FormData): Prom
   if (provider.name === "ASAAS") {
     let paymentId: string;
     try {
-      paymentId = await startAsaasPix({ business, user, planId: plan.id, taxId, phone });
+      paymentId = await startAsaasPix({ business, user, planId: plan.id, taxId, phone, firstChargeCents: await promoFor(business, plan.id) });
     } catch (e) {
       if (e instanceof AsaasBillingError) return { error: e.message };
       console.error("[asaas] erro ao iniciar Pix", e);
@@ -154,22 +176,23 @@ export async function startPixPayment(_: BillingState, formData: FormData): Prom
     redirect(`/painel/assinatura/pix/${paymentId}`);
   }
   if (!provider.createCharge) return { error: "Pagamento com Pix indisponível." };
+  const amountCents = (await promoFor(business, plan.id)) ?? plan.priceCents;
 
   // Reaproveita uma cobrança pendente do mesmo plano que ainda não expirou
   const pending = await db.payment.findFirst({
-    where: { businessId: business.id, method: "PIX", plan: plan.id, status: "PENDING", expiresAt: { gt: new Date(Date.now() + 5 * 60_000) } },
+    where: { businessId: business.id, method: "PIX", plan: plan.id, amountCents, status: "PENDING", expiresAt: { gt: new Date(Date.now() + 5 * 60_000) } },
     orderBy: { createdAt: "desc" },
   });
   if (pending) redirect(`/painel/assinatura/pix/${pending.id}`);
 
   const payment = await db.payment.create({
-    data: { businessId: business.id, provider: provider.name, method: "PIX", plan: plan.id, amountCents: plan.priceCents },
+    data: { businessId: business.id, provider: provider.name, method: "PIX", plan: plan.id, amountCents },
   });
 
   try {
     const charge = await provider.createCharge({
-      amountCents: plan.priceCents,
-      description: `${APP_NAME} — Plano ${plan.name}`,
+      amountCents,
+      description: `${APP_NAME} — Plano ${plan.name}${amountCents !== plan.priceCents ? " (1º mês com desconto)" : ""}`,
       reference: payment.id,
       customer: { name: business.name, email: user.email, taxId, phone },
       expiresInMinutes: 60,
