@@ -208,3 +208,12 @@ export async function sendQuickReplyFile(conversationId: string, quickReplyId: s
   if (!q?.fileData || !q.fileMime) return { ok: false, message: "Essa resposta rápida não tem arquivo." };
   return sendMediaMessage(conversationId, { bytes: new Uint8Array(q.fileData), mime: q.fileMime, filename: q.fileName ?? "arquivo", caption });
 }
+
+/** Conversas em "Abertos" em que a HoraBoa mandou a última mensagem (o cliente não está esperando resposta). */
+export async function answeredOpenIds(): Promise<string[]> {
+  const rows = await db.waConversation.findMany({
+    where: { state: "OPEN" },
+    select: { id: true, messages: { where: { kind: { not: "SYSTEM" } }, orderBy: { createdAt: "desc" }, take: 1, select: { direction: true, status: true } } },
+  });
+  return rows.filter((r) => r.messages[0]?.direction === "OUT" && r.messages[0].status !== "FAILED").map((r) => r.id);
+}

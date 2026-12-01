@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { replyTemplate, replyText } from "@/lib/funnel";
-import { MAX_OUTBOUND_BYTES, sendMediaMessage, sendQuickReplyFile } from "@/lib/wa-chat";
+import { MAX_OUTBOUND_BYTES, answeredOpenIds, sendMediaMessage, sendQuickReplyFile } from "@/lib/wa-chat";
 
 export type SendState = { ok?: boolean; message?: string | null };
 
@@ -72,4 +72,17 @@ export async function setConversationState(formData: FormData) {
   revalidatePath("/admin/conversas");
   // Aceitou ou reabriu: vai direto para a conversa em "Abertos"
   if (to === "OPEN") redirect(`/admin/conversas?c=${encodeURIComponent(id)}${formData.get("i") === "1" ? "&i=1" : ""}`);
+}
+
+/** Fecha de uma vez as conversas em que você mandou a última mensagem (quem está esperando resposta fica). */
+export async function closeAnsweredAction(): Promise<{ closed: number }> {
+  await requireAdmin();
+  const ids = await answeredOpenIds();
+  if (ids.length === 0) return { closed: 0 };
+  const r = await db.waConversation.updateMany({
+    where: { id: { in: ids }, state: "OPEN" },
+    data: { state: "RESOLVED", resolvedAt: new Date(), unread: 0 },
+  });
+  revalidatePath("/admin/conversas");
+  return { closed: r.count };
 }

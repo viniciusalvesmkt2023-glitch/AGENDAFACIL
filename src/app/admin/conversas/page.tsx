@@ -8,12 +8,13 @@ import { getAccessState } from "@/lib/subscription";
 import { windowOpen } from "@/lib/funnel";
 import { markCloudRead, waCloudConfigured } from "@/lib/wa-cloud";
 import { templateDef } from "@/lib/funnel-rules";
-import { listQuickReplies } from "@/lib/wa-chat";
+import { answeredOpenIds, listQuickReplies } from "@/lib/wa-chat";
 import { matchesPlanFilter, planLabel } from "@/lib/wa-plan";
 import { WaBubble } from "../wa-bubble";
 import { MenuToggle } from "../shell";
 import { setConversationState } from "./actions";
 import { AutoRefresh, Composer, ScrollBottom } from "./composer";
+import { CloseAnswered } from "./close-answered";
 
 export const metadata = { title: "Conversas · Admin HoraBoa" };
 
@@ -76,7 +77,7 @@ export default async function ConversationsPage({ searchParams }: Props) {
       business: { select: { id: true, name: true, subscriptionStatus: true, trialEndsAt: true, currentPeriodEnd: true, createdAt: true, onboardedAt: true } },
     },
   };
-  const [rows, counts] = await Promise.all([
+  const [rows, counts, answered] = await Promise.all([
     db.waConversation.findMany({
       where: search
         ? {
@@ -91,9 +92,14 @@ export default async function ConversationsPage({ searchParams }: Props) {
         : { state: tab.state },
       orderBy: { lastMessageAt: "desc" },
       take: 200,
-      include: { user: userSelect },
+      include: {
+        user: userSelect,
+        // última mensagem (para mostrar "Você:" quando foi a HoraBoa quem escreveu por último)
+        messages: { where: { kind: { not: "SYSTEM" } }, orderBy: { createdAt: "desc" }, take: 1, select: { direction: true } },
+      },
     }),
     db.waConversation.groupBy({ by: ["state"], _count: true }),
+    tab.key === "open" && !search ? answeredOpenIds() : Promise.resolve([] as string[]),
   ]);
   const count = (state: string) => counts.find((x) => x.state === state)?._count ?? 0;
   const now = new Date();
@@ -160,12 +166,15 @@ export default async function ConversationsPage({ searchParams }: Props) {
 
       <div className={`wc-inbox ${sp.c && conv && plan ? "open" : ""} ${showInfo && conv ? "with-info" : ""}`}>
         <aside className="ad-card wc-list">
-          <form className="wc-search" action="/admin/conversas">
-            <Search />
-            {tab.key !== "open" && <input type="hidden" name="t" value={tab.key} />}
-            {filter !== "all" && <input type="hidden" name="f" value={filter} />}
-            <input name="q" defaultValue={search} placeholder="Buscar nome, negócio ou número" aria-label="Buscar conversa" />
-          </form>
+          <div className="wc-srow">
+            <form className="wc-search" action="/admin/conversas">
+              <Search />
+              {tab.key !== "open" && <input type="hidden" name="t" value={tab.key} />}
+              {filter !== "all" && <input type="hidden" name="f" value={filter} />}
+              <input name="q" defaultValue={search} placeholder="Buscar nome, negócio ou número" aria-label="Buscar conversa" />
+            </form>
+            {answered.length > 0 && <CloseAnswered count={answered.length} waiting={count("OPEN") - answered.length} />}
+          </div>
           <div className="wc-tabs" role="tablist">
             {TABS.map((x) => (
               <Link key={x.key} role="tab" aria-selected={x.key === tab.key && !search} className={`${x.key === tab.key && !search ? "on" : ""} ${x.key === "new" ? "is-new" : ""}`} href={href({ t: x.key === "open" ? undefined : x.key, q: undefined, c: undefined })}>
@@ -195,7 +204,7 @@ export default async function ConversationsPage({ searchParams }: Props) {
                     <span>{x.user ? firstName(x.user.name) : title(x)}</span>
                     <span className={`wc-plan ${x.plan.cat}`}>{x.plan.label}</span>
                   </b>
-                  <small>{x.user?.business ? `${x.user.business.name} · ` : ""}{x.lastPreview ?? ""}</small>
+                  <small>{x.messages[0]?.direction === "OUT" && <em className="wc-you">Você: </em>}{x.user?.business ? `${x.user.business.name} · ` : ""}{x.lastPreview ?? ""}</small>
                 </span>
                 <span className="wc-m">
                   {shortWhen(x.lastMessageAt)}
