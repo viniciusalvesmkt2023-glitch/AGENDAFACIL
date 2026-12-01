@@ -42,10 +42,22 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch (e) {
     throw new WaCloudError(`Meta indisponível: ${(e as Error).message}`);
   }
-  const data = (await res.json().catch(() => null)) as { error?: { message?: string; code?: number; error_data?: { details?: string } } } | null;
+  type MetaError = {
+    message?: string;
+    code?: number;
+    error_subcode?: number;
+    error_user_title?: string;
+    error_user_msg?: string;
+    error_data?: { details?: string } | string;
+  };
+  const data = (await res.json().catch(() => null)) as { error?: MetaError } | null;
   if (!res.ok || data?.error) {
     const err = data?.error;
-    throw new WaCloudError(err?.error_data?.details || err?.message || `Erro ${res.status} na Meta`, err?.code, res.status);
+    // A explicação de verdade vem em error_user_msg / error_data (o "message" costuma ser só "Invalid parameter")
+    const details = typeof err?.error_data === "string" ? err.error_data : err?.error_data?.details;
+    const human = [err?.error_user_title, err?.error_user_msg].filter(Boolean).join(": ");
+    const text = human || details || err?.message || `Erro ${res.status} na Meta`;
+    throw new WaCloudError(`${text}${err?.error_subcode ? ` (código ${err.error_subcode})` : ""}`, err?.code, res.status);
   }
   return data as T;
 }

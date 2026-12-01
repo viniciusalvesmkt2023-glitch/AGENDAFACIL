@@ -83,6 +83,15 @@ export async function submitTemplate(key: string): Promise<{ error?: string }> {
     return {};
   } catch (e) {
     const msg = e instanceof WaCloudError ? e.message : "Erro ao enviar para a Meta.";
+    // Já existe na Meta com esse nome (ex.: um envio anterior que não terminou de registrar aqui): usa a situação de lá
+    const remote = await listCloudTemplates()
+      .then((all) => all.find((t) => t.name === row.name))
+      .catch(() => undefined);
+    if (remote) {
+      await db.waTemplate.update({ where: { key }, data: { metaId: remote.id } });
+      await applyTemplateStatus(row.name, remote.status, remote.rejected_reason);
+      return {};
+    }
     await db.waTemplate.update({ where: { key }, data: { status: "ERROR", rejectedReason: msg } });
     return { error: msg };
   }
