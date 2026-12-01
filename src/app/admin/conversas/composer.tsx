@@ -40,6 +40,7 @@ function ReplyForm({ id, quickReplies, firstName }: { id: string; quickReplies: 
   const fileInput = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const rec = useRecorder();
+  const phone = usePhone();
 
   const clear = () => {
     setText("");
@@ -179,10 +180,11 @@ function ReplyForm({ id, quickReplies, firstName }: { id: string; quickReplies: 
             value={text}
             onChange={(e) => setText(e.target.value)}
             aria-label="Resposta"
-            placeholder={hasAttachment ? (rec.state === "pronto" ? "Áudio pronto para enviar" : "Legenda (opcional)") : "Escreva sua resposta (Enter envia, Shift+Enter pula linha)"}
+            placeholder={hasAttachment ? (rec.state === "pronto" ? "Áudio pronto para enviar" : "Legenda (opcional)") : phone ? "Mensagem" : "Escreva sua resposta (Enter envia, Shift+Enter pula linha)"}
             disabled={rec.state === "pronto"}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              // No celular o Enter pula linha (como no WhatsApp); envia pelo botão
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !phone) {
                 e.preventDefault();
                 if (canSend) send();
               }
@@ -234,6 +236,19 @@ function TemplateForm({ id, linked }: { id: string; linked: boolean }) {
       {msg && <p className="wc-cerr">{msg}</p>}
     </div>
   );
+}
+
+/** Tela de celular (chat em tela cheia). */
+function usePhone() {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const m = window.matchMedia("(max-width: 999px)");
+    const on = () => setPhone(m.matches);
+    on();
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return phone;
 }
 
 /** Atualiza a tela sozinha para mostrar mensagens novas. */

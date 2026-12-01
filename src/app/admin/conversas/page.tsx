@@ -158,7 +158,7 @@ export default async function ConversationsPage({ searchParams }: Props) {
         </div>
       </div>
 
-      <div className={`wc-inbox ${sp.c ? "open" : ""} ${showInfo && conv ? "with-info" : ""}`}>
+      <div className={`wc-inbox ${sp.c && conv && plan ? "open" : ""} ${showInfo && conv ? "with-info" : ""}`}>
         <aside className="ad-card wc-list">
           <form className="wc-search" action="/admin/conversas">
             <Search />
@@ -213,16 +213,17 @@ export default async function ConversationsPage({ searchParams }: Props) {
                 <Link className="wc-back" href={href({ c: undefined })} aria-label="Voltar para a lista"><ChevronLeft /></Link>
                 <span className={`wc-av ${colorFor(conv.id)}`} style={{ width: 40, height: 40, fontSize: 15 }}>{initial(title(conv))}</span>
                 <span className="wc-t">
-                  <b>
-                    {title(conv)} <span className={`wc-plan ${plan.cat}`}>{plan.label}</span>
+                  <b className="wc-nm">
+                    <span>{title(conv)}</span> <span className={`wc-plan ${plan.cat}`}>{plan.label}</span>
                   </b>
                   <span className="wc-sub">
-                    {formatPhone(conv.phone)}
-                    {b ? ` · ${b.name}` : ""}
+                    <span className="wc-ph">{formatPhone(conv.phone)}</span>
+                    {b && <span className="wc-biz">· {b.name}</span>}
                     {conv.state !== "RESOLVED" && (
-                      <span className={`wc-win ${open ? "" : "closed"}`} data-testid="window">
+                      <span className={`wc-win ${open ? "" : "closed"}`} data-testid="window" title={open ? `Dá para responder por mais ${hoursLeft}h` : "Passaram 24h: só mensagem pronta"}>
                         <i />
-                        {open ? `Responder por ${hoursLeft}h` : "Só mensagem pronta"}
+                        <span className="wc-long">{open ? `Responder por ${hoursLeft}h` : "Só mensagem pronta"}</span>
+                        <span className="wc-short">{open ? `${hoursLeft}h` : "24h"}</span>
                       </span>
                     )}
                   </span>
@@ -240,10 +241,10 @@ export default async function ConversationsPage({ searchParams }: Props) {
                   <form action={setConversationState}>
                     <input type="hidden" name="id" value={conv.id} />
                     <input type="hidden" name="to" value="RESOLVED" />
-                    <button className="wc-hbtn"><Check /> Resolver</button>
+                    <button className="wc-hbtn wc-resolve-btn" aria-label="Resolver" title="Resolver"><Check /> <span className="wc-lbl">Resolver</span></button>
                   </form>
                 )}
-                {conv.state === "RESOLVED" && <span className="wc-hbtn done"><Check /> Resolvida</span>}
+                {conv.state === "RESOLVED" && <span className="wc-hbtn done" title="Resolvida"><Check /> <span className="wc-lbl">Resolvida</span></span>}
               </div>
               <div className="wc-msgs wc-wall" id="wc-msgs">
                 {msgs.map((m) => {
@@ -300,6 +301,7 @@ export default async function ConversationsPage({ searchParams }: Props) {
               )}
             </section>
 
+            {showInfo && <Link className="wc-shade" href={href({ c: conv.id })} aria-label="Fechar dados do cliente" scroll={false} />}
             {showInfo && (
               <aside className="ad-card wc-side" data-testid="client-info">
                 <Link className="wc-x" href={href({ c: conv.id })} aria-label="Fechar dados do cliente">✕</Link>

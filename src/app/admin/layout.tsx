@@ -1,4 +1,5 @@
 import "./admin.css";
+import type { Viewport } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
@@ -8,6 +9,8 @@ import { AdminSideNav, AdminTabs } from "./nav";
 import { AdminShell, ThemeToggle } from "./shell";
 
 export const metadata = { title: "Admin · HoraBoa", robots: { index: false } };
+// No celular, o teclado encolhe a tela (a caixa de escrever do chat fica acima dele)
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
 
 /** Painel admin do HoraBoa (só para os e-mails em ADMIN_EMAILS). */
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
