@@ -183,8 +183,9 @@ async function recordOut(
 export async function sendTestMessage(rawPhone: string): Promise<{ error?: string }> {
   const body = "Teste da HoraBoa ✅ Se esta mensagem chegou, o envio pelo número oficial está funcionando.";
   try {
+    // Envia primeiro: se a Meta recusar, não fica conversa vazia no admin
+    const waId = await sendCloudText(canonicalPhone(rawPhone), body);
     const conv = await conversationFor(rawPhone);
-    const waId = await sendCloudText(conv.phone, body);
     await recordOut(conv.id, { kind: "TEXT", body, waId });
     return {};
   } catch (e) {
