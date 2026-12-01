@@ -22,8 +22,14 @@ describe("lembrete curto (padrão 1h antes)", () => {
     expect(due(DEFAULT, appt, created, sp("2026-11-20", "15:00"))).toBe("REMINDER_SHORT");
     expect(due(DEFAULT, appt, created, sp("2026-11-20", "15:10"))).toBe("REMINDER_SHORT");
   });
-  it("não sai se agendou em cima da hora", () => {
-    expect(due(DEFAULT, appt, sp("2026-11-20", "14:30"), sp("2026-11-20", "15:00"))).toBeNull();
+  it("sai mesmo se agendou pouco antes do horário do lembrete", () => {
+    expect(due(DEFAULT, appt, sp("2026-11-20", "14:30"), sp("2026-11-20", "15:00"))).toBe("REMINDER_SHORT");
+    // caso real: agendou às 12h50 para as 14h, lembrete de 30 min → sai às 13h30
+    const a14 = { date: "2026-11-20", start: "14:00" };
+    expect(due({ ...DEFAULT, shortMinutes: 30 }, a14, sp("2026-11-20", "12:50"), sp("2026-11-20", "13:30"))).toBe("REMINDER_SHORT");
+  });
+  it("não sai se agendou já dentro da janela do lembrete (acabou de receber a confirmação)", () => {
+    expect(due(DEFAULT, appt, sp("2026-11-20", "15:20"), sp("2026-11-20", "15:30"))).toBeNull();
   });
   it("respeita a antecedência configurada (3h e 30 min)", () => {
     expect(due({ ...DEFAULT, shortMinutes: 180 }, appt, created, sp("2026-11-20", "13:00"))).toBe("REMINDER_SHORT");
@@ -45,8 +51,9 @@ describe("lembrete antecipado 24h", () => {
     expect(due(DEFAULT, appt, sp("2026-11-22", "12:00"), sp("2026-11-24", "09:50"))).toBeNull();
     expect(due(DEFAULT, appt, sp("2026-11-22", "12:00"), sp("2026-11-24", "10:00"))).toBe("REMINDER_DAY");
   });
-  it("não sai para quem agendou na véspera em cima da hora", () => {
-    expect(due(DEFAULT, appt, sp("2026-11-24", "09:00"), sp("2026-11-24", "10:00"))).toBeNull();
+  it("sai para quem agendou antes do horário do lembrete; não sai para quem agendou depois", () => {
+    expect(due(DEFAULT, appt, sp("2026-11-24", "09:00"), sp("2026-11-24", "10:00"))).toBe("REMINDER_DAY");
+    expect(due(DEFAULT, appt, sp("2026-11-24", "11:00"), sp("2026-11-24", "11:15"))).toBeNull();
   });
   it("desligado não envia", () => {
     expect(due({ ...DEFAULT, dayMode: "OFF" }, appt, sp("2026-11-22", "12:00"), sp("2026-11-24", "10:00"))).toBeNull();
@@ -60,8 +67,9 @@ describe("lembrete na véspera em horário fixo (18h)", () => {
     expect(due(cfg, appt, sp("2026-11-20", "12:00"), sp("2026-11-24", "17:50"))).toBeNull();
     expect(due(cfg, appt, sp("2026-11-20", "12:00"), sp("2026-11-24", "18:00"))).toBe("REMINDER_DAY");
   });
-  it("quem agendou depois das 16h da véspera não recebe (acabou de receber a confirmação)", () => {
-    expect(due(cfg, appt, sp("2026-11-24", "17:00"), sp("2026-11-24", "18:00"))).toBeNull();
+  it("quem agendou na véspera antes das 18h recebe; depois das 18h não (acabou de receber a confirmação)", () => {
+    expect(due(cfg, appt, sp("2026-11-24", "17:00"), sp("2026-11-24", "18:00"))).toBe("REMINDER_DAY");
+    expect(due(cfg, appt, sp("2026-11-24", "18:30"), sp("2026-11-24", "18:45"))).toBeNull();
   });
   it("não manda o da véspera atrasado de madrugada (passou mais de 3h do horário programado)", () => {
     expect(due(cfg, appt, sp("2026-11-20", "12:00"), sp("2026-11-24", "20:59"))).toBe("REMINDER_DAY");

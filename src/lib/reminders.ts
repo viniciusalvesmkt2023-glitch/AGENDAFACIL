@@ -17,9 +17,6 @@ export type ReminderConfig = { dayMode: string; dayTime: number; shortMinutes: n
 export const SHORT_OPTIONS = [0, 30, 60, 120, 180, 240] as const;
 export const DAY_MODES: DayMode[] = ["OFF", "24H", "EVENING"];
 
-/** Antecedência mínima entre o agendamento e o lembrete (senão ele repetiria a confirmação). */
-const DAY_MIN_GAP = 2 * HOUR;
-const SHORT_MIN_GAP = 1 * HOUR;
 /** Se o lembrete antecipado atrasar mais que isso (ex.: configuração mudada tarde da noite), é descartado
  *  para não mandar mensagem de madrugada — o lembrete curto ainda cobre o cliente. */
 const DAY_MAX_DELAY = 3 * HOUR;
@@ -50,7 +47,9 @@ export function dueReminder(
   const created = a.createdAt.getTime();
 
   if (sched.shortAt && !a.reminderShortSentAt && t >= sched.shortAt.getTime()) {
-    return created < sched.shortAt.getTime() - SHORT_MIN_GAP ? "REMINDER_SHORT" : null;
+    // Sai no horário que o estabelecimento escolheu, desde que o cliente tenha agendado antes desse horário.
+    // Quem agenda já dentro da janela (ex.: 13h40 para as 14h com lembrete de 30 min) acabou de receber a confirmação.
+    return created < sched.shortAt.getTime() ? "REMINDER_SHORT" : null;
   }
   if (
     sched.dayAt &&
@@ -58,7 +57,7 @@ export function dueReminder(
     !a.reminderShortSentAt &&
     t >= sched.dayAt.getTime() &&
     t <= sched.dayAt.getTime() + DAY_MAX_DELAY &&
-    created < sched.dayAt.getTime() - DAY_MIN_GAP
+    created < sched.dayAt.getTime()
   ) {
     return "REMINDER_DAY";
   }
