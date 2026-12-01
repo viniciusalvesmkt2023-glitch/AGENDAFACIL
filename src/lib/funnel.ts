@@ -462,7 +462,15 @@ async function handleInbound(m: WaInbound, profileName?: string) {
   });
   await db.waConversation.update({
     where: { id: conv.id },
-    data: { lastInboundAt: at, lastMessageAt: at, lastPreview: body.slice(0, 140), unread: { increment: 1 }, resolvedAt: null },
+    data: {
+      lastInboundAt: at,
+      lastMessageAt: at,
+      lastPreview: body.slice(0, 140),
+      unread: { increment: 1 },
+      resolvedAt: null,
+      // Escreveu pela primeira vez ou voltou depois de resolvida: vai para "Não lidas" até alguém aceitar
+      state: conv.state === "OPEN" ? "OPEN" : "NEW",
+    },
   });
 
   // Tocou num botão de uma mensagem do funil: conta como clique

@@ -16,23 +16,21 @@ const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1).
 export function Composer({
   id,
   open,
-  hoursLeft,
   linked,
   quickReplies,
   firstName,
 }: {
   id: string;
   open: boolean;
-  hoursLeft: number;
   linked: boolean;
   quickReplies: QuickReplyChip[];
   firstName: string;
 }) {
   if (!open) return <TemplateForm id={id} linked={linked} />;
-  return <ReplyForm key={id} id={id} hoursLeft={hoursLeft} quickReplies={quickReplies} firstName={firstName} />;
+  return <ReplyForm key={id} id={id} quickReplies={quickReplies} firstName={firstName} />;
 }
 
-function ReplyForm({ id, hoursLeft, quickReplies, firstName }: { id: string; hoursLeft: number; quickReplies: QuickReplyChip[]; firstName: string }) {
+function ReplyForm({ id, quickReplies, firstName }: { id: string; quickReplies: QuickReplyChip[]; firstName: string }) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -102,7 +100,6 @@ function ReplyForm({ id, hoursLeft, quickReplies, firstName }: { id: string; hou
 
   return (
     <div className="wc-composer">
-      <div className="wc-window">🟢 Pode responder à vontade por mais <b>{hoursLeft}h</b> (janela de 24h da Meta)</div>
       <div className="wc-quick" data-testid="quick-replies">
         {quickReplies.map((q) => (
           <button key={q.id} type="button" onClick={() => pickQuick(q)} title={q.body ?? q.fileName ?? ""}>
@@ -208,7 +205,7 @@ function TemplateForm({ id, linked }: { id: string; linked: boolean }) {
   const [pending, start] = useTransition();
   return (
     <div className="wc-composer">
-      <div className="wc-window closed">🟠 Passaram 24h desde a última mensagem. Pela regra da Meta, agora só dá para mandar uma mensagem pronta.</div>
+      <div className="wc-window closed">Passaram 24h desde a última mensagem dele: pela regra da Meta, só dá para mandar uma mensagem pronta.</div>
       <div className="wc-compose">
         <select name="template" value={template} onChange={(e) => setTemplate(e.target.value)} aria-label="Mensagem pronta">
           <option value="retomar">Retomar conversa: “Vi sua mensagem e quero te ajudar”</option>

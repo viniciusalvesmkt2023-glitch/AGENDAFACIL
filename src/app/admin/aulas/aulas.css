@@ -9,7 +9,7 @@
 .ad .ad-les-form { position: sticky; top: 16px; max-width: none; display: grid; gap: 14px; }
 .ad .ad-les-form .ad-ctrl-body { display: grid; gap: 12px; }
 .ad .ad-les-new { display: flex; gap: 8px; padding: 10px; border-radius: 14px; background: rgba(124,58,237,.06); }
-.ad .ad-les-pub { padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.03); }
+.ad .ad-les-pub { padding: 10px 12px; border-radius: 12px; background: var(--hover); }
 .ad .ad-les-del { display: flex; justify-content: flex-end; }
 .ad .ad-les-empty { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 30px 20px; }
 .ad .ad-les-empty p { margin: 0; color: var(--muted); font-size: 13.5px; max-width: 360px; }
@@ -22,7 +22,7 @@
 .ad .ad-les-rf { display: flex; gap: 6px; margin-top: 8px; }
 .ad .ad-les-acts { display: flex; gap: 4px; }
 .ad .ad-les-acts.col { flex-direction: column; gap: 2px; }
-.ad .ad-les-mv { width: 32px; height: 30px; border-radius: 9px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; color: var(--muted); cursor: pointer; }
+.ad .ad-les-mv { width: 32px; height: 30px; border-radius: 9px; border: 1px solid var(--line); background: var(--solid); display: grid; place-items: center; color: var(--muted); cursor: pointer; }
 .ad .ad-les-mv:hover:not(:disabled) { color: var(--b); border-color: rgba(254,110,2,.4); }
 .ad .ad-les-mv:disabled { opacity: .3; cursor: default; }
 .ad .ad-les-mv.danger { color: #b91c1c; }

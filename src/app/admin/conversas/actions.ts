@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { replyTemplate, replyText } from "@/lib/funnel";
@@ -58,11 +59,17 @@ export async function sendTemplateAction(formData: FormData): Promise<SendState>
   return done(await replyTemplate(String(formData.get("id") ?? ""), template));
 }
 
-export async function toggleResolved(formData: FormData) {
+/** Aceitar (Não lidas → Abertos), resolver (→ Resolvidas) ou reabrir (→ Abertos). */
+export async function setConversationState(formData: FormData) {
   await requireAdmin();
   const id = String(formData.get("id") ?? "");
-  const conv = await db.waConversation.findUnique({ where: { id }, select: { resolvedAt: true } });
-  if (!conv) return;
-  await db.waConversation.update({ where: { id }, data: { resolvedAt: conv.resolvedAt ? null : new Date(), unread: 0 } });
+  const to = String(formData.get("to") ?? "");
+  if (!["OPEN", "RESOLVED"].includes(to)) return;
+  await db.waConversation.updateMany({
+    where: { id },
+    data: to === "RESOLVED" ? { state: "RESOLVED", resolvedAt: new Date(), unread: 0 } : { state: "OPEN", resolvedAt: null },
+  });
   revalidatePath("/admin/conversas");
+  // Aceitou ou reabriu: vai direto para a conversa em "Abertos"
+  if (to === "OPEN") redirect(`/admin/conversas?c=${encodeURIComponent(id)}${formData.get("i") === "1" ? "&i=1" : ""}`);
 }

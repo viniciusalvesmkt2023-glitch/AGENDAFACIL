@@ -57,6 +57,7 @@ export function WaBubble({
   error,
   highlightVars,
   media,
+  read,
 }: {
   body: string;
   out?: boolean;
@@ -68,6 +69,7 @@ export function WaBubble({
   error?: string | null;
   highlightVars?: boolean;
   media?: BubbleMedia | null;
+  read?: boolean;
 }) {
   const text = media ? captionOf(body, media) : body;
   const parts = highlightVars ? text.split(/(\{\w+\})/g) : [text];
@@ -78,7 +80,7 @@ export function WaBubble({
         {tag && <><span className="wc-tag">🎯 {tag}</span><br /></>}
         {media && <Media m={media} />}
         {parts.map((p, i) => (highlightVars && /^\{\w+\}$/.test(p) ? <span key={i} className="wc-var">{p}</span> : p))}
-        {time && <span className="wc-tm">{time}</span>}
+        {time && <span className={`wc-tm ${read ? "read" : ""}`}>{time}</span>}
         {failed && <span className="wc-errtx">Não entregue{error ? `: ${error}` : ""}</span>}
       </div>
       {buttons && buttons.length > 0 && (

@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { BrandIcon } from "@/components/ui";
 import { AdminSideNav, AdminTabs } from "./nav";
+import { AdminShell, ThemeToggle } from "./shell";
 
 export const metadata = { title: "Admin · HoraBoa", robots: { index: false } };
 
@@ -13,23 +14,25 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const user = await requireAdmin();
   const [pending, unread] = await Promise.all([
     db.payment.count({ where: { status: "PENDING", createdAt: { gte: new Date(Date.now() - 86_400_000) } } }),
-    db.waConversation.count({ where: { unread: { gt: 0 } } }),
+    // Conversas esperando: novas (falta aceitar) e abertas com mensagem não lida
+    db.waConversation.count({ where: { OR: [{ state: "NEW" }, { state: "OPEN", unread: { gt: 0 } }] } }),
   ]);
   return (
-    <div className="ad">
+    <AdminShell initialDark={user.adminTheme === "DARK"}>
       <div className="ad-app">
         <aside className="ad-side" aria-label="Menu do admin">
           <Link href="/admin" className="ad-brand"><BrandIcon className="h-[30px] w-[30px]" />Hora<span>Boa</span><em>ADMIN</em></Link>
           <AdminSideNav pending={pending} unread={unread} />
+          <ThemeToggle />
           <div className="ad-me">
             <span className="ad-av ad-g-brand">{user.name.charAt(0).toUpperCase()}</span>
             <div className="min-w-0"><b className="truncate">{user.name.split(" ")[0]}</b><span className="block truncate">{user.email}</span></div>
           </div>
-          <Link href="/painel" className="ad-nav"><span className="ad-ic" style={{ background: "rgba(0,0,0,.05)" }}><ArrowLeft /></span>Meu painel</Link>
+          <Link href="/painel" className="ad-nav"><span className="ad-ic ad-soft-ic"><ArrowLeft /></span>Meu painel</Link>
         </aside>
         <main className="ad-main">{children}</main>
       </div>
       <AdminTabs unread={unread} />
-    </div>
+    </AdminShell>
   );
 }

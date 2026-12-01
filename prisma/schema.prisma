@@ -154,6 +154,7 @@ model User {
   failedLogins   Int       @default(0)
   lockedUntil    DateTime?
   panelTheme   String   @default("LIGHT") // tema do painel: LIGHT | DARK (chave no topo do painel)
+  adminTheme   String   @default("LIGHT") // tema do painel admin: LIGHT | DARK
   // Como a agenda abre (fica salvo na conta): DIA | SEMANA | LISTA, profissional (null = todos) e cancelados
   agendaView         String   @default("dia")
   agendaProfessional String?
@@ -626,11 +627,15 @@ model WaConversation {
   lastInboundAt DateTime? // última mensagem da pessoa (janela de 24h da Meta)
   lastPreview   String?
   unread        Int         @default(0)
+  // SILENT (só mandamos mensagem, a pessoa nunca respondeu) | NEW (escreveu, falta aceitar)
+  // | OPEN (em atendimento) | RESOLVED (resolvida; volta para NEW se a pessoa escrever de novo)
+  state         String      @default("SILENT")
   resolvedAt    DateTime?
   createdAt     DateTime    @default(now())
   messages      WaMessage[]
 
   @@index([lastMessageAt])
+  @@index([state, lastMessageAt])
 }
 
 model WaMessage {
