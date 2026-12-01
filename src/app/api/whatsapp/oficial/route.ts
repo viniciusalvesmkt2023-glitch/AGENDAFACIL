@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
   const raw = await req.text();
   if (!validWebhookSignature(raw, req.headers.get("x-hub-signature-256"))) {
     // Para o diagnóstico: aviso que parece da Meta, mas a chave secreta (WA_APP_SECRET) não confere
+    console.warn(`[whatsapp oficial] aviso recusado: assinatura ${req.headers.get("x-hub-signature-256") ? "não confere" : "ausente"}`);
     if (req.headers.get("x-hub-signature-256") && raw.includes('"whatsapp_business_account"')) await recordWebhookDiag({ result: "assinatura" });
     return NextResponse.json({ error: "Assinatura inválida" }, { status: 401 });
   }
@@ -29,6 +30,15 @@ export async function POST(req: NextRequest) {
     body = JSON.parse(raw);
   } catch {
     return NextResponse.json({ error: "JSON inválido" }, { status: 400 });
+  }
+  // Registro de cada aviso da Meta nos logs da Vercel (sem conteúdo das mensagens)
+  for (const e of body.entry ?? []) {
+    for (const c of e.changes ?? []) {
+      const v = c.value ?? {};
+      console.info(
+        `[whatsapp oficial] aviso: ${c.field} · número ${v.metadata?.phone_number_id ?? "-"} · mensagens ${v.messages?.length ?? 0} · situações ${v.statuses?.length ?? 0}${v.event ? ` · ${v.event}` : ""}`,
+      );
+    }
   }
   try {
     await handleCloudWebhook(body);
