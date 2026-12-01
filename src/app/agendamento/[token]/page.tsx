@@ -102,7 +102,7 @@ export default async function AppointmentPage({ params, searchParams }: Props) {
   if (canceled) {
     const byClient = cancelado === "1";
     return (
-      <PublicFrame uid="agendamento" {...afterBookingFrame(b.pageTheme, b.brandColor)}>
+      <PublicFrame uid="agendamento" {...afterBookingFrame(b.brandColor)}>
         <div className="lk">
           {top}
           <section className="lk-hero cx" data-testid="canceled-view">
@@ -135,7 +135,7 @@ export default async function AppointmentPage({ params, searchParams }: Props) {
   // ---------- Lembrete do dia: página rápida ----------
   if (quick) {
     return (
-      <PublicFrame uid="agendamento" {...afterBookingFrame(b.pageTheme, b.brandColor)}>
+      <PublicFrame uid="agendamento" {...afterBookingFrame(b.brandColor)}>
         <div className="lk" data-testid="quick-view">
           {top}
           <section className="lk-hero">
@@ -189,7 +189,7 @@ export default async function AppointmentPage({ params, searchParams }: Props) {
   const finished = a.status === "COMPLETED";
 
   return (
-    <PublicFrame uid="agendamento" {...afterBookingFrame(b.pageTheme, b.brandColor)}>
+    <PublicFrame uid="agendamento" {...afterBookingFrame(b.brandColor)}>
       {celebrate && <Confetti />}
       <div className="lk" data-testid="full-view">
         {top}

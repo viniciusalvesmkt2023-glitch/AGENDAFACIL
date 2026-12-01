@@ -27,7 +27,7 @@ export default async function ClientReschedulePage({ params }: Props) {
   const { closedDatesFor } = await loadClosedDates(b.id, today, b.maxAdvanceDays);
 
   return (
-    <PublicFrame uid="remarcar" {...afterBookingFrame(b.pageTheme, b.brandColor)}>
+    <PublicFrame uid="remarcar" {...afterBookingFrame(b.brandColor)}>
       <div style={{ padding: "20px 0 0" }}>
         <Link href={`/agendamento/${token}`} className="hb-pill hb-glass" style={{ marginLeft: 14 }}>
           <ChevronLeft /> Voltar

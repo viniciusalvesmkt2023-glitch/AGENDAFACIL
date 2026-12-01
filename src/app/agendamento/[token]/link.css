@@ -112,4 +112,3 @@
 .lk-done { margin-top: 14px; padding: 16px; border-radius: 22px; background: var(--glass2); border: 1px solid var(--line); text-align: center; }
 .lk-done b { display: block; font-size: 16px; color: var(--fg); } .lk-done small { display: block; color: var(--muted); margin: 4px 0 4px; font-size: 13.5px; }
 @media (prefers-reduced-motion: reduce) { .lk *, .lk *::before, .lk *::after { animation: none !important; } .lk-xt i { transform: scaleX(1) rotate(-6deg); } }
-.hb.theme-dark .lk-link { color: #f87171; }

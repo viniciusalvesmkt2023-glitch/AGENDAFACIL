@@ -115,14 +115,13 @@ export function PublicFooter() {
 }
 
 /**
- * Visual único das telas depois de agendar (confirmação, trocar horário, cancelado).
- * Só segue o tema claro/escuro do estabelecimento; cores, desenhos e luzes da personalização não entram.
- * Claro = branco com pontilhado; escuro = preto com pontilhado e luzes brancas.
+ * Visual único das telas do link do agendamento (confirmação, véspera, dia, trocar horário, cancelado).
+ * Sempre no tema claro (branco com pontilhado), mesmo quando a página de agendamento é escura.
+ * Só a cor do estabelecimento entra (botões e cartão fidelidade).
  */
-export function afterBookingFrame(pageTheme: string, color: string | null): { className: string; look: PublicLook } {
-  const dark = pageTheme === "DARK";
+export function afterBookingFrame(color: string | null): { className: string; look: PublicLook } {
   return {
-    className: dark ? "hb-night" : "hb-white",
-    look: { theme: dark ? "DARK" : "LIGHT", color, glow: "NONE", pattern: "NONE" },
+    className: "hb-white",
+    look: { theme: "LIGHT", color, glow: "NONE", pattern: "NONE" },
   };
 }
