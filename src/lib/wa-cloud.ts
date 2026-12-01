@@ -10,7 +10,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 //   WA_WABA_ID           ID da conta do WhatsApp (para criar os modelos de mensagem)
 //   WA_APP_SECRET        chave secreta do app (confere a assinatura do webhook)
 //   WA_VERIFY_TOKEN      senha que você inventa e cola no webhook do app
-//   WA_GRAPH_URL         opcional (padrão https://graph.facebook.com/v21.0)
+//   WA_GRAPH_URL         opcional (padrão https://graph.facebook.com/v25.0)
 
 export function waCloudConfigured(): boolean {
   return !!(process.env.WA_CLOUD_TOKEN && process.env.WA_PHONE_NUMBER_ID);
@@ -25,7 +25,7 @@ export class WaCloudError extends Error {
 /** Erros de limite: tentar de novo no dia seguinte em vez de desistir. */
 export const RETRY_LATER_CODES = new Set([130429, 131048, 131049, 131056, 131047]);
 
-const graph = () => (process.env.WA_GRAPH_URL || "https://graph.facebook.com/v21.0").replace(/\/$/, "");
+const graph = () => (process.env.WA_GRAPH_URL || "https://graph.facebook.com/v25.0").replace(/\/$/, "");
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = process.env.WA_CLOUD_TOKEN;
@@ -106,6 +106,16 @@ export async function createCloudTemplate(t: TemplateSpec): Promise<{ id: string
     ],
   });
   return { id: r.id, status: r.status };
+}
+
+/**
+ * Liga a conta do WhatsApp ao app (para as mensagens recebidas chegarem no webhook).
+ * Necessário quando a conta não foi criada pelo próprio app. Pode chamar várias vezes.
+ */
+export async function subscribeCloudApp(): Promise<void> {
+  const waba = process.env.WA_WABA_ID;
+  if (!waba) throw new WaCloudError("Falta o WA_WABA_ID (ID da conta do WhatsApp).");
+  await call("POST", `/${waba}/subscribed_apps`);
 }
 
 /** Situação atual dos modelos na Meta (APPROVED, PENDING, REJECTED...). */

@@ -6,7 +6,7 @@ import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { FUNNEL_DAYS, validateBody } from "@/lib/funnel-rules";
 import { ensureFunnelSetup, saveTemplateBody, submitTemplate, syncTemplates } from "@/lib/funnel";
-import { waCloudConfigured } from "@/lib/wa-cloud";
+import { subscribeCloudApp, waCloudConfigured } from "@/lib/wa-cloud";
 
 export async function toggleStep(formData: FormData) {
   await requireAdmin();
@@ -36,6 +36,8 @@ export async function submitAll() {
   await requireAdmin();
   if (!waCloudConfigured()) redirect("/admin/funil?erro=config");
   await ensureFunnelSetup();
+  // Garante que as respostas desse número cheguem no webhook do app
+  await subscribeCloudApp().catch((e) => console.error("[funil] erro ao ligar o webhook", e));
   const rows = await db.waTemplate.findMany({ where: { status: { in: ["DRAFT", "ERROR"] } } });
   let fail = 0;
   for (const r of rows) if ((await submitTemplate(r.key)).error) fail++;
@@ -47,6 +49,7 @@ export async function refreshStatus() {
   await requireAdmin();
   if (!waCloudConfigured()) redirect("/admin/funil?erro=config");
   try {
+    await subscribeCloudApp().catch((e) => console.error("[funil] erro ao ligar o webhook", e));
     await syncTemplates();
   } catch (e) {
     console.error("[funil] erro ao consultar modelos", e);
