@@ -11,6 +11,7 @@ import { templateDef } from "@/lib/funnel-rules";
 import { WaBubble } from "../wa-bubble";
 import { toggleResolved } from "./actions";
 import { AutoRefresh, Composer, ScrollBottom } from "./composer";
+import { listQuickReplies } from "@/lib/wa-chat";
 
 export const metadata = { title: "Conversas · Admin HoraBoa" };
 
@@ -83,6 +84,7 @@ export default async function ConversationsPage({ searchParams }: Props) {
     if (lastIn?.waId && waCloudConfigured()) markCloudRead(lastIn.waId).catch(() => null);
   }
   const msgs = conv ? [...conv.messages].reverse() : [];
+  const quickReplies = conv ? await listQuickReplies() : [];
   const open = conv ? windowOpen(conv.lastInboundAt) : false;
   const hoursLeft = conv?.lastInboundAt ? Math.max(1, Math.floor((conv.lastInboundAt.getTime() + 86_400_000 - Date.now()) / 3_600_000)) : 0;
   const href = (extra: Record<string, string | undefined>) => {
@@ -215,14 +217,22 @@ export default async function ConversationsPage({ searchParams }: Props) {
                         tag={tag}
                         buttons={Array.isArray(m.buttons) ? (m.buttons as string[]) : undefined}
                         failed={m.status === "FAILED"}
-                        error={m.error}
+                        error={m.status === "FAILED" ? m.error : null}
+                        media={m.mediaKind ? { id: m.id, kind: m.mediaKind, status: m.mediaStatus, mime: m.mediaMime, name: m.mediaName, size: m.mediaSize, voice: m.mediaVoice } : null}
                       />
                     </div>
                   );
                 })}
                 <ScrollBottom dep={`${conv.id}:${msgs.length}`} />
               </div>
-              <Composer id={conv.id} open={open} hoursLeft={hoursLeft} linked={!!u} />
+              <Composer
+                id={conv.id}
+                open={open}
+                hoursLeft={hoursLeft}
+                linked={!!u}
+                quickReplies={quickReplies.map((q) => ({ id: q.id, title: q.title, body: q.body, fileName: q.fileName }))}
+                firstName={(u?.name ?? conv.name ?? "").trim().split(/\s+/)[0] ?? ""}
+              />
             </section>
 
             <aside className="ad-card wc-side">

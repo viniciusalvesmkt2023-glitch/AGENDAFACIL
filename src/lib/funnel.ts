@@ -155,11 +155,21 @@ export async function conversationFor(rawPhone: string, name?: string | null) {
   });
 }
 
-async function recordOut(
+export async function recordOut(
   conversationId: string,
-  m: { kind: string; body: string; templateKey?: string; funnelDay?: number; buttons?: string[]; waId?: string | null; status?: string; error?: string | null },
+  m: {
+    kind: string;
+    body: string;
+    templateKey?: string;
+    funnelDay?: number;
+    buttons?: string[];
+    waId?: string | null;
+    status?: string;
+    error?: string | null;
+    media?: { kind: string; mime: string; name: string | null; size: number; voice: boolean };
+  },
 ) {
-  await db.waMessage.create({
+  const msg = await db.waMessage.create({
     data: {
       conversationId,
       direction: "OUT",
@@ -171,26 +181,16 @@ async function recordOut(
       waId: m.waId || null,
       status: m.status ?? "SENT",
       error: m.error ?? null,
+      ...(m.media
+        ? { mediaKind: m.media.kind, mediaMime: m.media.mime, mediaName: m.media.name, mediaSize: m.media.size, mediaVoice: m.media.voice, mediaStatus: "OK" }
+        : {}),
     },
   });
   await db.waConversation.update({
     where: { id: conversationId },
     data: { lastMessageAt: new Date(), lastPreview: m.body.slice(0, 140) },
   });
-}
-
-/** Mensagem de teste do número oficial para um celular (diagnóstico no admin). */
-export async function sendTestMessage(rawPhone: string): Promise<{ error?: string }> {
-  const body = "Teste da HoraBoa ✅ Se esta mensagem chegou, o envio pelo número oficial está funcionando.";
-  try {
-    // Envia primeiro: se a Meta recusar, não fica conversa vazia no admin
-    const waId = await sendCloudText(canonicalPhone(rawPhone), body);
-    const conv = await conversationFor(rawPhone);
-    await recordOut(conv.id, { kind: "TEXT", body, waId });
-    return {};
-  } catch (e) {
-    return { error: e instanceof WaCloudError ? e.message : "Não foi possível enviar." };
-  }
+  return msg;
 }
 
 /** Janela de 24h da Meta: depois da última mensagem da pessoa dá para mandar texto livre. */
@@ -361,15 +361,6 @@ export async function runFunnel(now = new Date()) {
 
 // ---------- Webhook (mensagens recebidas e situação das enviadas) ----------
 
-export const WEBHOOK_DIAG_KEY = "wa_webhook_diag";
-export type WebhookDiag = { at: string; result: "ok" | "assinatura" | "outro_numero" | "teste"; phoneId?: string };
-
-/** Guarda o último aviso que chegou da Meta (aparece no diagnóstico do Funil). */
-export async function recordWebhookDiag(d: Omit<WebhookDiag, "at">) {
-  const value = JSON.stringify({ ...d, at: new Date().toISOString() });
-  await db.siteSetting.upsert({ where: { key: WEBHOOK_DIAG_KEY }, create: { key: WEBHOOK_DIAG_KEY, value }, update: { value } }).catch(() => null);
-}
-
 type WaInbound = {
   from: string;
   id: string;
@@ -379,10 +370,14 @@ type WaInbound = {
   button?: { text?: string; payload?: string };
   interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
   context?: { id?: string };
-  image?: { caption?: string };
-  video?: { caption?: string };
-  document?: { caption?: string; filename?: string };
+  image?: InboundMedia;
+  video?: InboundMedia;
+  audio?: InboundMedia & { voice?: boolean };
+  sticker?: InboundMedia & { animated?: boolean };
+  document?: InboundMedia & { filename?: string };
 };
+type InboundMedia = { id?: string; mime_type?: string; caption?: string };
+const MEDIA_KINDS = ["image", "audio", "video", "sticker", "document"] as const;
 type WaStatus = { id: string; status: string; timestamp?: string; recipient_id?: string; errors?: { code?: number; title?: string; message?: string }[] };
 type WaChange = {
   field: string;
@@ -428,14 +423,7 @@ export async function handleCloudWebhook(body: WaWebhookBody) {
         continue;
       }
       if (ch.field !== "messages") continue;
-      if (phoneId && v.metadata?.phone_number_id && v.metadata.phone_number_id !== phoneId) {
-        // 123456123 é o número de mentira do botão "Teste" da Meta: a ligação funciona.
-        // Qualquer outro ID: o WA_PHONE_NUMBER_ID não é o deste número.
-        const isMetaTest = v.metadata.phone_number_id === "123456123";
-        await recordWebhookDiag({ result: isMetaTest ? "teste" : "outro_numero", phoneId: v.metadata.phone_number_id });
-        continue;
-      }
-      if (v.messages?.length || v.statuses?.length) await recordWebhookDiag({ result: "ok", phoneId: v.metadata?.phone_number_id });
+      if (phoneId && v.metadata?.phone_number_id && v.metadata.phone_number_id !== phoneId) continue;
 
       for (const m of v.messages ?? []) await handleInbound(m, v.contacts?.find((c) => c.wa_id === m.from)?.profile?.name);
       for (const s of v.statuses ?? []) await handleStatus(s);
@@ -448,7 +436,30 @@ async function handleInbound(m: WaInbound, profileName?: string) {
   const { kind, body } = inboundText(m);
   const at = m.timestamp ? new Date(Number(m.timestamp) * 1000) : new Date();
   const conv = await conversationFor(m.from, profileName);
-  await db.waMessage.create({ data: { conversationId: conv.id, direction: "IN", kind, body, waId: m.id, status: "RECEIVED", createdAt: at } });
+  // Foto, áudio, vídeo, figurinha ou documento: guarda o id para baixar logo em seguida (o link da Meta vence)
+  const mk = MEDIA_KINDS.find((k) => k === m.type);
+  const media = mk ? m[mk] : undefined;
+  await db.waMessage.create({
+    data: {
+      conversationId: conv.id,
+      direction: "IN",
+      kind,
+      body,
+      waId: m.id,
+      status: "RECEIVED",
+      createdAt: at,
+      ...(mk && media?.id
+        ? {
+            mediaKind: mk,
+            mediaId: media.id,
+            mediaMime: media.mime_type ?? null,
+            mediaName: mk === "document" ? (m.document?.filename ?? null) : null,
+            mediaVoice: mk === "audio" ? Boolean(m.audio?.voice) : false,
+            mediaStatus: "PENDING",
+          }
+        : {}),
+    },
+  });
   await db.waConversation.update({
     where: { id: conv.id },
     data: { lastInboundAt: at, lastMessageAt: at, lastPreview: body.slice(0, 140), unread: { increment: 1 }, resolvedAt: null },

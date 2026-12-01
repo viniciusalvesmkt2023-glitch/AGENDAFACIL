@@ -4,19 +4,19 @@ import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { formatMoney } from "@/lib/format";
 import { PLANS } from "@/lib/plans";
-import { ensureFunnelSetup, WEBHOOK_DIAG_KEY, type WebhookDiag } from "@/lib/funnel";
-import { getCloudPhoneInfo, listCloudSubscribedApps, waCloudConfigured } from "@/lib/wa-cloud";
+import { ensureFunnelSetup } from "@/lib/funnel";
+import { waCloudConfigured } from "@/lib/wa-cloud";
 import { FUNNEL_DAYS, MARKETING_MSG_CENTS, PROMO_DAYS, PROMO_PRICE_CENTS, templatesForDay, TEMPLATES, VARS } from "@/lib/funnel-rules";
 import { nowInTimezone, localToUtc } from "@/lib/time";
 import { WaBubble } from "../wa-bubble";
-import { refreshStatus, registerNumber, sendTest, submitAll, toggleStep } from "./actions";
+import { refreshStatus, submitAll, toggleStep } from "./actions";
 import { PendingButton, TemplateEditor } from "./template-editor";
 
 export const metadata = { title: "Funil · Admin HoraBoa" };
 // Enviar os modelos para a Meta pode levar alguns segundos
 export const maxDuration = 60;
 
-type Props = { searchParams: Promise<{ ok?: string; erro?: string; n?: string; msg?: string }> };
+type Props = { searchParams: Promise<{ ok?: string; erro?: string; n?: string }> };
 
 const DAY = 86_400_000;
 const DAY_COLOR: Record<number, string> = { 0: "ad-g-brand", 1: "ad-g-blue", 3: "ad-g-purple", 6: "ad-g-green", 8: "ad-g-teal", 15: "ad-g-amber", 30: "ad-g-gray" };
@@ -42,33 +42,18 @@ const STATUS: Record<string, [string, string]> = {
 const MSG: Record<string, string> = {
   enviados: "Modelos enviados para a Meta. A aprovação costuma levar de alguns minutos a algumas horas.",
   sync: "Situação dos modelos atualizada.",
-  registrado: "Número registrado na API oficial. Mande uma mensagem de teste para ele.",
-  teste: "Mensagem de teste enviada. Veja se chegou no celular e acompanhe em Conversas (os tracinhos mostram se foi entregue e lida).",
 };
 const ERR: Record<string, string> = {
   config: "O WhatsApp oficial ainda não está configurado. Siga o passo a passo abaixo.",
   envio: "Alguns modelos não foram aceitos pela Meta. Veja o motivo em cada mensagem.",
   sync: "Não foi possível consultar a Meta agora. Tente de novo em alguns minutos.",
-  pin: "O PIN precisa ter 6 números.",
-  registro: "A Meta não aceitou o registro do número.",
-  telefone: "Informe um celular com DDD, ex.: (11) 98765-4321.",
-  teste: "A Meta não deixou enviar a mensagem de teste.",
 };
 const EXAMPLE = TEMPLATES[0].example;
-
-/** Endereço que recebe as mensagens do número (o mais específico vale). */
-function webhookTarget(w: { application?: string; whatsapp_business_account?: string; phone_number?: string }) {
-  const url = w.phone_number || w.whatsapp_business_account || w.application;
-  if (!url) return "✗ Nenhum endereço configurado";
-  const ours = url.includes("/api/whatsapp/oficial");
-  const where = w.phone_number ? "configurado no número" : w.whatsapp_business_account ? "configurado na conta" : "do app";
-  return ours ? `✓ ${url}` : `✗ ${url} (${where}). As mensagens estão indo para outro sistema.`;
-}
 
 /** Funil de vendas pelo WhatsApp oficial: passos, textos, situação na Meta e resultados. */
 export default async function FunnelPage({ searchParams }: Props) {
   await requireAdmin();
-  const { ok, erro, n, msg } = await searchParams;
+  const { ok, erro, n } = await searchParams;
   await ensureFunnelSetup();
   const now = new Date();
   const since = new Date(now.getTime() - 30 * DAY);
@@ -90,22 +75,6 @@ export default async function FunnelPage({ searchParams }: Props) {
     db.funnelSend.count({ where: { sentAt: { gte: todayStart } } }),
     Promise.resolve(waCloudConfigured()),
   ]);
-
-  // Diagnóstico da conexão (qual número, app ligado à conta e último aviso da Meta)
-  const [phoneInfo, apps, diagRow] = configured
-    ? await Promise.all([
-        getCloudPhoneInfo().then((r) => ({ ok: true as const, ...r })).catch((e: Error) => ({ ok: false as const, error: e.message })),
-        listCloudSubscribedApps().then((r) => ({ ok: true as const, names: r })).catch((e: Error) => ({ ok: false as const, error: e.message })),
-        db.siteSetting.findUnique({ where: { key: WEBHOOK_DIAG_KEY } }),
-      ])
-    : [null, null, null];
-  let diag: WebhookDiag | null = null;
-  try {
-    diag = diagRow ? (JSON.parse(diagRow.value) as WebhookDiag) : null;
-  } catch {
-    diag = null;
-  }
-  const when = (iso: string) => new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }).format(new Date(iso));
 
   const byKey = new Map(templates.map((t) => [t.key, t]));
   const enabled = new Map(steps.map((s) => [s.day, s.enabled]));
@@ -151,7 +120,6 @@ export default async function FunnelPage({ searchParams }: Props) {
           {ERR[erro]}
           {erro === "envio" && n ? ` (${n} com erro)` : ""}
           {erro === "envio" && errorReason ? ` Motivo da Meta: “${errorReason}”` : ""}
-          {(erro === "registro" || erro === "teste") && msg ? ` Motivo: “${msg}”` : ""}
         </p>
       )}
 
@@ -186,95 +154,6 @@ export default async function FunnelPage({ searchParams }: Props) {
           </PendingButton>
         </form>
       </div>
-
-      {configured && (
-        <div className="ad-card wc-setup" data-testid="diag">
-          <h3>Diagnóstico da conexão</h3>
-          <div className="wc-kv" style={{ marginTop: 10 }}>
-            <div>
-              <span>Número configurado</span>
-              <b>
-                {phoneInfo?.ok
-                  ? `${phoneInfo.display_phone_number ?? "?"} · ${phoneInfo.verified_name ?? ""}`
-                  : `✗ Não encontrado (${phoneInfo?.error}). Confira o WA_PHONE_NUMBER_ID.`}
-              </b>
-            </div>
-            {phoneInfo?.ok && phoneInfo.platform_type && (
-              <div>
-                <span>Registro na API oficial</span>
-                <b>
-                  {phoneInfo.platform_type === "CLOUD_API"
-                    ? `✓ Registrado (${phoneInfo.status ?? "?"})`
-                    : `✗ Não registrado (${phoneInfo.platform_type} · ${phoneInfo.status ?? "?"}). Registre com o PIN abaixo.`}
-                </b>
-              </div>
-            )}
-            {phoneInfo?.ok && phoneInfo.webhook_configuration && (
-              <div>
-                <span>Para onde vão as mensagens</span>
-                <b>{webhookTarget(phoneInfo.webhook_configuration)}</b>
-              </div>
-            )}
-            <div>
-              <span>App ligado à conta</span>
-              <b>
-                {apps?.ok
-                  ? apps.names.length
-                    ? `✓ ${apps.names.join(", ")}`
-                    : "✗ Nenhum. Toque em Atualizar situação para ligar."
-                  : `✗ ${apps?.error}. Confira o WA_WABA_ID.`}
-              </b>
-            </div>
-            <div>
-              <span>Chave secreta e senha do webhook</span>
-              <b>{process.env.WA_APP_SECRET ? "✓ WA_APP_SECRET" : "✗ Falta WA_APP_SECRET"} · {process.env.WA_VERIFY_TOKEN ? "✓ WA_VERIFY_TOKEN" : "✗ Falta WA_VERIFY_TOKEN"}</b>
-            </div>
-            <div>
-              <span>Último aviso da Meta</span>
-              <b>
-                {!diag
-                  ? "Nenhum ainda. Se você mandou mensagem e nada chegou: assine o campo messages no webhook do app."
-                  : diag.result === "ok"
-                    ? `✓ Recebido em ${when(diag.at)}`
-                    : diag.result === "teste"
-                      ? `✓ Teste da Meta recebido em ${when(diag.at)}. A ligação funciona: agora mande uma mensagem de verdade para o número.`
-                      : diag.result === "assinatura"
-                      ? `✗ Chegou em ${when(diag.at)}, mas a chave secreta não confere. Troque o WA_APP_SECRET pela chave deste app e faça o redeploy.`
-                      : `✗ Chegou em ${when(diag.at)} do número de ID ${diag.phoneId}, mas o WA_PHONE_NUMBER_ID é ${process.env.WA_PHONE_NUMBER_ID}. Troque na Vercel e faça o redeploy.`}
-              </b>
-            </div>
-          </div>
-          <form action={sendTest} className="wc-acts" style={{ marginTop: 12 }}>
-            <input
-              name="phone"
-              inputMode="tel"
-              placeholder="Seu WhatsApp com DDD"
-              aria-label="WhatsApp para a mensagem de teste"
-              style={{ height: 38, width: 210, padding: "0 12px", borderRadius: 12, border: "1.5px solid var(--line)", font: "inherit" }}
-            />
-            <PendingButton className="wc-btn" pending="Enviando...">Enviar mensagem de teste</PendingButton>
-            <small style={{ color: "var(--muted)", fontSize: 12, flexBasis: "100%" }}>
-              Só funciona para quem mandou mensagem para o número da HoraBoa nas últimas 24h (regra da Meta).
-            </small>
-          </form>
-          {phoneInfo?.ok && phoneInfo.platform_type && phoneInfo.platform_type !== "CLOUD_API" && (
-            <form action={registerNumber} className="wc-acts" style={{ marginTop: 12 }}>
-              <input
-                name="pin"
-                inputMode="numeric"
-                maxLength={6}
-                placeholder="PIN de 6 números"
-                aria-label="PIN de verificação em duas etapas"
-                style={{ height: 38, width: 170, padding: "0 12px", borderRadius: 12, border: "1.5px solid var(--line)", font: "inherit" }}
-              />
-              <PendingButton className="wc-btn ad-g-brand" pending="Registrando...">Registrar número na API</PendingButton>
-              <small style={{ color: "var(--muted)", fontSize: 12, flexBasis: "100%" }}>
-                Use o PIN da verificação em duas etapas do número. Se o número nunca teve PIN, os 6 números que você digitar viram o PIN (anote).
-              </small>
-            </form>
-          )}
-        </div>
-      )}
 
       <div className="wc-fgrid">
         <div className="ad-card">

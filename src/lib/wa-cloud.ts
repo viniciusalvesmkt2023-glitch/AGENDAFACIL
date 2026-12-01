@@ -95,6 +95,77 @@ export async function sendCloudTemplate(opts: { to: string; name: string; params
   return r.messages?.[0]?.id ?? "";
 }
 
+export type CloudMediaType = "image" | "audio" | "video" | "document";
+
+/** Sobe um arquivo para a Meta e devolve o id dele (serve só para enviar). */
+export async function uploadCloudMedia(bytes: Uint8Array, mime: string, filename: string): Promise<string> {
+  const token = process.env.WA_CLOUD_TOKEN;
+  if (!token) throw new WaCloudError("WhatsApp oficial não configurado");
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("type", mime);
+  form.append("file", new Blob([new Uint8Array(bytes)], { type: mime }), filename);
+  let res: Response;
+  try {
+    res = await fetch(`${graph()}/${process.env.WA_PHONE_NUMBER_ID}/media`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+      cache: "no-store",
+      signal: AbortSignal.timeout(60_000),
+    });
+  } catch (e) {
+    throw new WaCloudError(`Meta indisponível: ${(e as Error).message}`);
+  }
+  const json = (await res.json().catch(() => ({}))) as { id?: string; error?: { code?: number; message?: string; error_user_msg?: string } };
+  if (!res.ok || !json.id) {
+    console.error(`[meta] erro ${res.status} ao subir arquivo: ${JSON.stringify(json.error ?? json)}`);
+    throw new WaCloudError(json.error?.error_user_msg || json.error?.message || `Erro ${res.status} ao subir o arquivo`, json.error?.code, res.status);
+  }
+  return json.id;
+}
+
+/** Envia foto, áudio, vídeo ou documento que já subiu com uploadCloudMedia. */
+export async function sendCloudMedia(
+  to: string,
+  type: CloudMediaType,
+  mediaId: string,
+  opts: { caption?: string | null; filename?: string | null; voice?: boolean } = {},
+): Promise<string> {
+  const media: Record<string, unknown> = { id: mediaId };
+  if (opts.caption && type !== "audio") media.caption = opts.caption;
+  if (opts.filename && type === "document") media.filename = opts.filename;
+  if (opts.voice && type === "audio") media.voice = true;
+  const r = await call<SendResult>("POST", `/${process.env.WA_PHONE_NUMBER_ID}/messages`, {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to,
+    type,
+    [type]: media,
+  });
+  return r.messages?.[0]?.id ?? "";
+}
+
+/** Baixa um arquivo recebido (o link da Meta só funciona com o token e vence em minutos). */
+export async function downloadCloudMedia(
+  mediaId: string,
+  maxBytes: number,
+): Promise<{ bytes: Uint8Array; mime: string } | { tooLarge: true; mime: string; size: number }> {
+  const info = await call<{ url?: string; mime_type?: string; file_size?: number }>("GET", `/${mediaId}`);
+  const mime = info.mime_type ?? "application/octet-stream";
+  if (!info.url) throw new WaCloudError("A Meta não devolveu o link do arquivo");
+  if (info.file_size && info.file_size > maxBytes) return { tooLarge: true, mime, size: info.file_size };
+  const res = await fetch(info.url, {
+    headers: { Authorization: `Bearer ${process.env.WA_CLOUD_TOKEN}` },
+    cache: "no-store",
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!res.ok) throw new WaCloudError(`Erro ${res.status} ao baixar o arquivo`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.byteLength > maxBytes) return { tooLarge: true, mime, size: bytes.byteLength };
+  return { bytes, mime };
+}
+
 /** Marca a mensagem recebida como lida (os dois tracinhos azuis para a pessoa). */
 export async function markCloudRead(messageId: string) {
   await call("POST", `/${process.env.WA_PHONE_NUMBER_ID}/messages`, { messaging_product: "whatsapp", status: "read", message_id: messageId }).catch(() => null);
@@ -136,42 +207,6 @@ export async function subscribeCloudApp(): Promise<void> {
   const waba = process.env.WA_WABA_ID;
   if (!waba) throw new WaCloudError("Falta o WA_WABA_ID (ID da conta do WhatsApp).");
   await call("POST", `/${waba}/subscribed_apps`);
-}
-
-export type CloudPhoneInfo = {
-  display_phone_number?: string;
-  verified_name?: string;
-  quality_rating?: string;
-  status?: string; // CONNECTED, PENDING...
-  platform_type?: string; // CLOUD_API quando está registrado na API oficial
-  webhook_configuration?: { application?: string; whatsapp_business_account?: string; phone_number?: string };
-};
-
-/** Qual número o WA_PHONE_NUMBER_ID representa, se está registrado na API e para onde vão as mensagens (diagnóstico). */
-export async function getCloudPhoneInfo(): Promise<CloudPhoneInfo> {
-  const id = process.env.WA_PHONE_NUMBER_ID;
-  try {
-    return await call("GET", `/${id}?fields=display_phone_number,verified_name,quality_rating,status,platform_type,webhook_configuration`);
-  } catch {
-    // alguns campos podem não existir em todas as contas: tenta só o básico
-    return call("GET", `/${id}?fields=display_phone_number,verified_name,quality_rating`);
-  }
-}
-
-/**
- * Registra o número na API oficial (necessário para receber e mandar mensagens).
- * O PIN é o da verificação em duas etapas do número; se ainda não existe, este vira o PIN.
- */
-export async function registerCloudPhone(pin: string): Promise<void> {
-  await call("POST", `/${process.env.WA_PHONE_NUMBER_ID}/register`, { messaging_product: "whatsapp", pin });
-}
-
-/** Apps ligados à conta do WhatsApp (o da HoraBoa precisa estar aqui para receber as mensagens). */
-export async function listCloudSubscribedApps(): Promise<string[]> {
-  const waba = process.env.WA_WABA_ID;
-  if (!waba) return [];
-  const r = await call<{ data?: { whatsapp_business_api_data?: { name?: string; id?: string } }[] }>("GET", `/${waba}/subscribed_apps`);
-  return (r.data ?? []).map((a) => a.whatsapp_business_api_data?.name || a.whatsapp_business_api_data?.id || "app");
 }
 
 /** Situação atual dos modelos na Meta (APPROVED, PENDING, REJECTED...). */

@@ -648,7 +648,45 @@ model WaMessage {
   // SENT | DELIVERED | READ | FAILED | RECEIVED
   status         String         @default("SENT")
   error          String?
+  // Arquivo da mensagem (foto, áudio, vídeo, figurinha, documento)
+  mediaKind      String? // image | audio | video | sticker | document
+  mediaId        String? // id do arquivo na Meta (para baixar)
+  mediaMime      String?
+  mediaName      String?
+  mediaSize      Int?
+  mediaVoice     Boolean        @default(false) // mensagem de voz
+  // PENDING (baixar da Meta) | OK | LARGE (grande demais) | ERROR
+  mediaStatus    String?
   createdAt      DateTime       @default(now())
+  media          WaMedia?
 
   @@index([conversationId, createdAt])
+  @@index([mediaStatus, createdAt])
+}
+
+/// Conteúdo do arquivo de uma mensagem (recebido do dono ou enviado pelo admin).
+model WaMedia {
+  messageId String    @id
+  message   WaMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  mime      String
+  size      Int
+  filename  String?
+  data      Bytes
+  createdAt DateTime  @default(now())
+}
+
+/// Respostas rápidas do chat (texto e/ou um arquivo), criadas no admin.
+model WaQuickReply {
+  id        String   @id @default(cuid())
+  title     String // nome do botão (até 40 letras)
+  body      String? // texto (pode ter {nome})
+  fileMime  String?
+  fileName  String?
+  fileSize  Int?
+  fileData  Bytes?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sortOrder, createdAt])
 }

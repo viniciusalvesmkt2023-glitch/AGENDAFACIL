@@ -1,80 +1,241 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
-import { useFormStatus } from "react-dom";
+import Link from "next/link";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { sendReply } from "./actions";
+import { LoaderCircle, Mic, Paperclip, SendHorizontal, Square, Trash2, X } from "lucide-react";
+import { relogio, useRecorder } from "./use-recorder";
+import { sendMediaAction, sendQuickFileAction, sendTemplateAction, sendTextAction, type SendState } from "./actions";
 
-const QUICK = ["Te mando um vídeo explicando 🎥", "Te mandei o link dos planos 👇 https://horaboa.com/painel/assinatura", "Vou ver isso e já te respondo", "Qualquer coisa me chama aqui 😊"];
+export type QuickReplyChip = { id: string; title: string; body: string | null; fileName: string | null };
 
-const SEND_ICON = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="m22 2-7 20-4-9-9-4z" />
-    <path d="M22 2 11 13" />
-  </svg>
-);
+const MAX_SEND = Math.floor(3.5 * 1024 * 1024);
+const size = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
-function SendButton({ label }: { label: string }) {
-  const { pending } = useFormStatus();
+/** Caixa de resposta: texto, arquivo, áudio e respostas rápidas (24h abertas); mensagem pronta (fechadas). */
+export function Composer({
+  id,
+  open,
+  hoursLeft,
+  linked,
+  quickReplies,
+  firstName,
+}: {
+  id: string;
+  open: boolean;
+  hoursLeft: number;
+  linked: boolean;
+  quickReplies: QuickReplyChip[];
+  firstName: string;
+}) {
+  if (!open) return <TemplateForm id={id} linked={linked} />;
+  return <ReplyForm key={id} id={id} hoursLeft={hoursLeft} quickReplies={quickReplies} firstName={firstName} />;
+}
+
+function ReplyForm({ id, hoursLeft, quickReplies, firstName }: { id: string; hoursLeft: number; quickReplies: QuickReplyChip[]; firstName: string }) {
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [quick, setQuick] = useState<QuickReplyChip | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const rec = useRecorder();
+
+  const clear = () => {
+    setText("");
+    setFile(null);
+    setQuick(null);
+    rec.discard();
+    if (fileInput.current) fileInput.current.value = "";
+  };
+
+  const send = () => {
+    if (pending) return;
+    setMsg(null);
+    const fd = new FormData();
+    fd.set("id", id);
+    let action: (fd: FormData) => Promise<SendState>;
+    if (rec.state === "pronto" && rec.file) {
+      fd.set("file", rec.file);
+      fd.set("recording", "1");
+      action = sendMediaAction;
+    } else if (file) {
+      fd.set("file", file);
+      fd.set("caption", text);
+      action = sendMediaAction;
+    } else if (quick?.fileName) {
+      fd.set("quickReplyId", quick.id);
+      fd.set("caption", text);
+      action = sendQuickFileAction;
+    } else {
+      if (!text.trim()) return;
+      fd.set("text", text);
+      action = sendTextAction;
+    }
+    start(async () => {
+      const r = await action(fd);
+      if (r.ok) {
+        clear();
+        router.refresh();
+      } else setMsg(r.message ?? "Não foi possível enviar.");
+    });
+  };
+
+  const pickQuick = (q: QuickReplyChip) => {
+    setMsg(null);
+    const body = (q.body ?? "").replaceAll("{nome}", firstName || "");
+    if (q.fileName) {
+      setFile(null);
+      setQuick(q);
+      setText(body);
+    } else {
+      setText((t) => (t.trim() ? `${t.trimEnd()}\n${body}` : body));
+    }
+    requestAnimationFrame(() => box.current?.focus());
+  };
+
+  const recording = rec.state === "gravando";
+  const hasAttachment = Boolean(file || quick?.fileName || rec.state === "pronto");
+  const canSend = !pending && !recording && (hasAttachment || Boolean(text.trim()));
+
   return (
-    <button className="wc-send ad-g-wa" disabled={pending} aria-label={label}>
-      {SEND_ICON}
-    </button>
+    <div className="wc-composer">
+      <div className="wc-window">🟢 Pode responder à vontade por mais <b>{hoursLeft}h</b> (janela de 24h da Meta)</div>
+      <div className="wc-quick" data-testid="quick-replies">
+        {quickReplies.map((q) => (
+          <button key={q.id} type="button" onClick={() => pickQuick(q)} title={q.body ?? q.fileName ?? ""}>
+            {q.fileName && <Paperclip />}
+            {q.title}
+          </button>
+        ))}
+        <Link href="/admin/conversas/respostas" className="wc-quick-edit">
+          {quickReplies.length ? "Editar respostas" : "+ Criar respostas rápidas"}
+        </Link>
+      </div>
+
+      {(file || quick?.fileName) && (
+        <div className="wc-attach">
+          <Paperclip />
+          <span>
+            {file ? file.name : quick!.fileName}
+            {file && <small> · {size(file.size)}</small>}
+          </span>
+          <button type="button" aria-label="Tirar anexo" onClick={() => (setFile(null), setQuick(null), fileInput.current && (fileInput.current.value = ""))}>
+            <X />
+          </button>
+        </div>
+      )}
+      {rec.state === "pronto" && rec.url && (
+        <div className="wc-attach is-audio">
+          <Mic />
+          <audio src={rec.url} controls preload="metadata" />
+          <button type="button" aria-label="Descartar áudio" onClick={rec.discard}>
+            <Trash2 />
+          </button>
+        </div>
+      )}
+
+      <div className="wc-compose">
+        <input
+          ref={fileInput}
+          type="file"
+          hidden
+          data-testid="file-input"
+          accept="image/jpeg,image/png,application/pdf,video/mp4,audio/*,.doc,.docx,.xls,.xlsx,.txt,.csv"
+          onChange={(e) => {
+            const f = e.target.files?.[0] ?? null;
+            setMsg(null);
+            if (f && f.size > MAX_SEND) {
+              setMsg(`Arquivo muito grande (${size(f.size)}). O máximo pelo painel é 3,5 MB.`);
+              e.target.value = "";
+              return;
+            }
+            setQuick(null);
+            setFile(f);
+          }}
+        />
+        <div className="wc-tools">
+          <button type="button" className="wc-tool" onClick={() => fileInput.current?.click()} disabled={recording || pending} aria-label="Anexar foto, PDF ou arquivo" title="Anexar foto, PDF ou arquivo">
+            <Paperclip />
+          </button>
+          {recording ? (
+            <button type="button" className="wc-tool is-rec" onClick={rec.stop} aria-label="Parar gravação" title="Parar gravação">
+              <Square />
+            </button>
+          ) : (
+            <button type="button" className="wc-tool" onClick={rec.start} disabled={pending || Boolean(file || quick?.fileName)} aria-label="Gravar áudio" title="Gravar áudio">
+              <Mic />
+            </button>
+          )}
+        </div>
+        {recording ? (
+          <div className="wc-recording">
+            <span className="wc-dot" /> Gravando… {relogio(rec.seconds)}
+            <button type="button" onClick={rec.discard}>Cancelar</button>
+          </div>
+        ) : (
+          <textarea
+            ref={box}
+            name="text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            aria-label="Resposta"
+            placeholder={hasAttachment ? (rec.state === "pronto" ? "Áudio pronto para enviar" : "Legenda (opcional)") : "Escreva sua resposta (Enter envia, Shift+Enter pula linha)"}
+            disabled={rec.state === "pronto"}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                if (canSend) send();
+              }
+            }}
+          />
+        )}
+        <button type="button" className="wc-send ad-g-wa" disabled={!canSend} onClick={send} aria-label="Enviar">
+          {pending ? <LoaderCircle className="animate-spin" /> : <SendHorizontal />}
+        </button>
+      </div>
+      {(msg || rec.error) && <p className="wc-cerr">{msg ?? rec.error}</p>}
+    </div>
   );
 }
 
-/** Caixa de resposta: texto livre dentro das 24h; depois disso, só mensagem pronta (regra da Meta). */
-export function Composer({ id, open, hoursLeft, linked }: { id: string; open: boolean; hoursLeft: number; linked: boolean }) {
-  const [state, action] = useActionState(sendReply, undefined);
-  const text = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (state?.ok && text.current) text.current.value = "";
-  }, [state?.ok]);
-
-  if (!open) {
-    return (
-      <form action={action}>
-        <input type="hidden" name="id" value={id} />
-        <div className="wc-window closed">🟠 Passaram 24h desde a última mensagem. Pela regra da Meta, agora só dá para mandar uma mensagem pronta.</div>
-        <div className="wc-compose">
-          <select name="template" aria-label="Mensagem pronta" defaultValue="retomar">
-            <option value="retomar">Retomar conversa: “Vi sua mensagem e quero te ajudar”</option>
-            {linked && <option value="d15">Oferta: primeiro mês por R$ 9,90</option>}
-          </select>
-          <SendButton label="Enviar mensagem pronta" />
-        </div>
-        {state?.error && <p className="wc-cerr">{state.error}</p>}
-      </form>
-    );
-  }
+function TemplateForm({ id, linked }: { id: string; linked: boolean }) {
+  const router = useRouter();
+  const [template, setTemplate] = useState("retomar");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [pending, start] = useTransition();
   return (
-    <form action={action}>
-      <input type="hidden" name="id" value={id} />
-      <div className="wc-window">🟢 Pode responder à vontade por mais <b>{hoursLeft}h</b> (janela de 24h da Meta)</div>
-      <div className="wc-quick">
-        {QUICK.map((q) => (
-          <button type="button" key={q} onClick={() => { if (text.current) { text.current.value = q; text.current.focus(); } }}>
-            {q.length > 34 ? `${q.slice(0, 32)}…` : q}
-          </button>
-        ))}
-      </div>
+    <div className="wc-composer">
+      <div className="wc-window closed">🟠 Passaram 24h desde a última mensagem. Pela regra da Meta, agora só dá para mandar uma mensagem pronta.</div>
       <div className="wc-compose">
-        <textarea
-          ref={text}
-          name="text"
-          placeholder="Escreva sua resposta"
-          aria-label="Resposta"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              e.currentTarget.form?.requestSubmit();
-            }
+        <select name="template" value={template} onChange={(e) => setTemplate(e.target.value)} aria-label="Mensagem pronta">
+          <option value="retomar">Retomar conversa: “Vi sua mensagem e quero te ajudar”</option>
+          {linked && <option value="d15">Oferta: primeiro mês por R$ 9,90</option>}
+        </select>
+        <button
+          type="button"
+          className="wc-send ad-g-wa"
+          disabled={pending}
+          aria-label="Enviar mensagem pronta"
+          onClick={() => {
+            setMsg(null);
+            const fd = new FormData();
+            fd.set("id", id);
+            fd.set("template", template);
+            start(async () => {
+              const r = await sendTemplateAction(fd);
+              if (r.ok) router.refresh();
+              else setMsg(r.message ?? "Não foi possível enviar.");
+            });
           }}
-        />
-        <SendButton label="Enviar" />
+        >
+          {pending ? <LoaderCircle className="animate-spin" /> : <SendHorizontal />}
+        </button>
       </div>
-      {state?.error && <p className="wc-cerr">{state.error}</p>}
-    </form>
+      {msg && <p className="wc-cerr">{msg}</p>}
+    </div>
   );
 }
 
@@ -83,7 +244,9 @@ export function AutoRefresh({ ms = 8000 }: { ms?: number }) {
   const router = useRouter();
   useEffect(() => {
     const t = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
+      // Não atualiza enquanto a pessoa grava áudio ou escreve (não perde o que está fazendo)
+      const typing = document.activeElement?.tagName === "TEXTAREA" && (document.activeElement as HTMLTextAreaElement).value;
+      if (document.visibilityState === "visible" && !typing && !document.querySelector(".wc-recording")) router.refresh();
     }, ms);
     return () => clearInterval(t);
   }, [router, ms]);

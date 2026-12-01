@@ -4,22 +4,58 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
 import { replyTemplate, replyText } from "@/lib/funnel";
+import { MAX_OUTBOUND_BYTES, sendMediaMessage, sendQuickReplyFile } from "@/lib/wa-chat";
 
-export type ReplyState = { error?: string | null; ok?: number } | undefined;
+export type SendState = { ok?: boolean; message?: string | null };
 
-export async function sendReply(_: ReplyState, formData: FormData): Promise<ReplyState> {
+const done = (r: { error?: string } | { ok: boolean; message?: string }): SendState => {
+  if ("error" in r && r.error) return { ok: false, message: r.error };
+  if ("ok" in r && !r.ok) return { ok: false, message: r.message ?? "Não foi possível enviar." };
+  revalidatePath("/admin/conversas");
+  return { ok: true };
+};
+
+/** Texto livre (dentro das 24h). */
+export async function sendTextAction(formData: FormData): Promise<SendState> {
   await requireAdmin();
   const id = String(formData.get("id") ?? "");
   const text = String(formData.get("text") ?? "").trim();
+  if (!text) return { ok: false, message: "Escreva a mensagem." };
+  if (text.length > 4000) return { ok: false, message: "Mensagem muito longa." };
+  return done(await replyText(id, text));
+}
+
+/** Arquivo anexado ou áudio gravado (dentro das 24h). */
+export async function sendMediaAction(formData: FormData): Promise<SendState> {
+  await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, message: "Escolha um arquivo." };
+  if (file.size > MAX_OUTBOUND_BYTES) return { ok: false, message: "Arquivo muito grande (máximo 3,5 MB)." };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return done(
+    await sendMediaMessage(id, {
+      bytes,
+      mime: file.type || "application/octet-stream",
+      filename: file.name || "arquivo",
+      caption: String(formData.get("caption") ?? ""),
+      recording: formData.get("recording") === "1",
+    }),
+  );
+}
+
+/** Resposta rápida que tem arquivo (o texto digitado vai como legenda). */
+export async function sendQuickFileAction(formData: FormData): Promise<SendState> {
+  await requireAdmin();
+  return done(await sendQuickReplyFile(String(formData.get("id") ?? ""), String(formData.get("quickReplyId") ?? ""), String(formData.get("caption") ?? "")));
+}
+
+/** Mensagem pronta (fora das 24h). */
+export async function sendTemplateAction(formData: FormData): Promise<SendState> {
+  await requireAdmin();
   const template = String(formData.get("template") ?? "");
-  let r: { error?: string };
-  if (template === "retomar" || template === "d15") r = await replyTemplate(id, template);
-  else if (!text) return { error: "Escreva a mensagem." };
-  else if (text.length > 4000) return { error: "Mensagem muito longa." };
-  else r = await replyText(id, text);
-  if (r.error) return { error: r.error };
-  revalidatePath("/admin/conversas");
-  return { ok: Date.now() };
+  if (template !== "retomar" && template !== "d15") return { ok: false, message: "Escolha a mensagem pronta." };
+  return done(await replyTemplate(String(formData.get("id") ?? ""), template));
 }
 
 export async function toggleResolved(formData: FormData) {
