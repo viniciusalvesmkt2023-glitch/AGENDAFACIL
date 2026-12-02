@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { formatDateLong, minutesToTime, nowInTimezone, todayInTimezone } from "@/lib/time";
 import { clientCanChange } from "@/lib/policy";
 import { openWeekdays } from "@/lib/schedule";
+import { hm } from "@/lib/open-status";
 import { hasAccess } from "@/lib/subscription";
 import { loadClosedDates } from "@/lib/closed-dates";
 import { afterBookingFrame, PublicFooter, PublicFrame } from "@/components/public/frame";
@@ -43,6 +44,7 @@ export default async function ClientReschedulePage({ params }: Props) {
           today={today}
           maxAdvanceDays={b.maxAdvanceDays}
           pro={{ openWeekdays: openWeekdays(a.professional, b.workingHours), closedDates: closedDatesFor(a.professionalId) }}
+          walkIn={b.workingHours.filter((h) => h.isOpen && h.walkIn).map((h) => ({ weekday: h.weekday, from: hm(h.startMinutes), until: hm(h.endMinutes) }))}
         />
         <PublicFooter />
       </div>

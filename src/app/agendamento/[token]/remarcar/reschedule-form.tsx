@@ -4,7 +4,7 @@ import { useActionState, useCallback, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { CalendarDays } from "lucide-react";
 import { rescheduleByClient } from "../actions";
-import { TimePicker, type TimeValue } from "@/components/public/time-picker";
+import { TimePicker, type TimeValue, type WalkInDay } from "@/components/public/time-picker";
 
 const WD = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 /** "Sex, 27/11" (curto, para caber na barra junto do botão) */
@@ -21,6 +21,7 @@ export function RescheduleForm(props: {
   current: string;
   today: string;
   maxAdvanceDays: number;
+  walkIn?: WalkInDay[];
   pro: { openWeekdays: number[]; closedDates: string[] };
 }) {
   const [state, action] = useActionState(rescheduleByClient, undefined);
@@ -48,6 +49,7 @@ export function RescheduleForm(props: {
             today={props.today}
             maxAdvanceDays={props.maxAdvanceDays}
             token={props.token}
+            walkIn={props.walkIn}
             value={value}
             onChange={onChange}
           />

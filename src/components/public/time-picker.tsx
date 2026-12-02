@@ -7,6 +7,8 @@ import { addDays, formatDateLong, WEEKDAYS_SHORT, weekdayOf } from "@/lib/time";
 
 export type TimeValue = { date?: string; time?: number; label?: string };
 type ProDays = { openWeekdays: number[]; closedDates: string[] };
+/** Dias da semana por ordem de chegada (abertos, mas sem agendamento pela página) */
+export type WalkInDay = { weekday: number; from: string; until: string };
 
 const PERIODS = [
   { key: "manha", label: "Manhã", from: 0, to: 12 * 60, Icon: Sunrise },
@@ -15,6 +17,7 @@ const PERIODS = [
 ];
 const MONTH = new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
 const asDate = (d: string) => new Date(`${d}T12:00:00Z`);
+const WEEKDAYS_LONG = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
 /**
  * Escolha de dia e horário no visual da página do cliente (dias + blocos Manhã/Tarde/Noite).
@@ -28,6 +31,7 @@ export function TimePicker({
   today,
   maxAdvanceDays,
   token,
+  walkIn = [],
   value,
   onChange,
 }: {
@@ -39,35 +43,41 @@ export function TimePicker({
   maxAdvanceDays: number;
   /** Remarcação pelo cliente: o próprio agendamento não ocupa o horário */
   token?: string;
+  walkIn?: WalkInDay[];
   value: TimeValue;
   onChange: (v: TimeValue) => void;
 }) {
   const { date, time } = value;
-  const { slots, loading, message, closed, loadedFor } = useSlots({ slug, serviceId, professionalId, date, token });
+  const walkOf = (d?: string) => (d ? walkIn.find((w) => w.weekday === weekdayOf(d)) : undefined);
+  const walkDay = walkOf(date);
+  // dia por ordem de chegada: não busca horários, mostra o aviso
+  const { slots, loading, message, closed, loadedFor } = useSlots({ slug, serviceId, professionalId, date: walkDay ? undefined : date, token });
   const days = useMemo(() => Array.from({ length: maxAdvanceDays + 1 }, (_, i) => addDays(today, i)), [today, maxAdvanceDays]);
   const isClosed = useMemo(
     () => (d: string) => pros.every((p) => !p.openWeekdays.includes(weekdayOf(d)) || p.closedDates.includes(d)),
     [pros],
   );
 
-  // Começa no primeiro dia aberto
+  // Começa no primeiro dia com agendamento (pula fechados e os de ordem de chegada)
   const autoPicked = useRef<string | null>(null);
+  const walkWeekdays = walkIn.map((w) => w.weekday).join(",");
+  const bookable = useMemo(() => (d: string) => !isClosed(d) && !walkWeekdays.split(",").includes(String(weekdayOf(d))), [isClosed, walkWeekdays]);
   useEffect(() => {
     if (!date || isClosed(date)) {
-      const first = days.find((d) => !isClosed(d));
+      const first = days.find((d) => bookable(d)) ?? days.find((d) => !isClosed(d));
       if (first) {
         autoPicked.current = first;
         onChange({ date: first });
       }
     }
-  }, [date, days, isClosed, onChange]);
+  }, [date, days, isClosed, bookable, onChange]);
   // Se o dia escolhido sozinho for hoje e já não tiver horário (ex.: à noite), pula para o próximo dia aberto
   useEffect(() => {
     if (loading || loadedFor !== date || slots.length > 0 || !date || date !== autoPicked.current || date !== today) return;
-    const next = days.find((d) => d > date && !isClosed(d));
+    const next = days.find((d) => d > date && bookable(d));
     autoPicked.current = null;
     if (next) onChange({ date: next });
-  }, [loading, loadedFor, slots.length, date, today, days, isClosed, onChange]);
+  }, [loading, loadedFor, slots.length, date, today, days, bookable, onChange]);
 
   return (
     <>
@@ -78,24 +88,38 @@ export function TimePicker({
       <div className="hb-days">
         {days.map((d) => {
           const off = isClosed(d);
+          const walk = !off && !!walkOf(d);
           return (
             <button
               key={d}
               type="button"
               disabled={off}
-              className={`hb-day ${d === date ? "sel" : ""}`}
+              className={`hb-day ${d === date ? "sel" : ""} ${walk ? "walk" : ""}`}
               onClick={() => onChange({ date: d })}
-              aria-label={`${formatDateLong(d)}${off ? " (fechado)" : ""}`}
+              aria-label={`${formatDateLong(d)}${off ? " (fechado)" : walk ? " (por ordem de chegada)" : ""}`}
             >
               <small>{d === today ? "Hoje" : WEEKDAYS_SHORT[weekdayOf(d)]}</small>
               <b>{Number(d.slice(8))}</b>
               {off && <em>fechado</em>}
+              {walk && <em className="walk">chegada</em>}
             </button>
           );
         })}
       </div>
 
       <div className="hb-sep" />
+      {walkDay && date ? (
+        <div className="hb-walkbox" data-testid="walkin-day">
+          <div aria-hidden="true">✂️</div>
+          <b>{date === today ? "Hoje" : WEEKDAYS_LONG[weekdayOf(date)]} é por ordem de chegada</b>
+          <span>
+            Nesse dia não tem agendamento: é só chegar das {walkDay.from} às {walkDay.until}.
+            <br />
+            Quer garantir um horário? Escolha outro dia acima.
+          </span>
+        </div>
+      ) : (
+      <>
       <div className="hb-label-row">
         <span className="hb-label">Horário</span>
         {!loading && slots.length > 0 && <span className="hb-month">{slots.length} livres</span>}
@@ -144,6 +168,8 @@ export function TimePicker({
             ))}
           </span>
         </p>
+      )}
+      </>
       )}
     </>
   );

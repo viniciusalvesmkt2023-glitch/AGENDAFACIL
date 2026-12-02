@@ -98,7 +98,7 @@ export function closedPeriods(pros: ProDayInfo[]): Interval[] {
   return open.map(closedWithinDay).reduce((acc, cur) => intersect(acc, cur));
 }
 
-export type EmptyReason = "CLOSED" | "PAST" | "FULL";
+export type EmptyReason = "CLOSED" | "PAST" | "FULL" | "WALK_IN";
 
 /** Por que um dia não tem horários: fechado, horários já passaram, ou lotado. */
 export function emptyDayReason(pros: ProDayInfo[], earliestStart: number, durationMinutes: number): EmptyReason {

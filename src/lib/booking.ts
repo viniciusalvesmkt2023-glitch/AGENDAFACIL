@@ -103,6 +103,15 @@ export type DayAvailability = {
   closed: BusyInterval[];
 };
 
+/** O dia é "por ordem de chegada" (aberto, mas sem agendamento pela página)? */
+export async function isWalkInDay(businessId: string, date: string): Promise<boolean> {
+  if (!isValidDate(date)) return false;
+  const [y, m, d] = date.split("-").map(Number);
+  const weekday = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const h = await db.workingHour.findUnique({ where: { businessId_weekday: { businessId, weekday } }, select: { isOpen: true, walkIn: true } });
+  return !!h?.isOpen && h.walkIn;
+}
+
 export async function getAvailability(opts: {
   business: BusinessRules;
   serviceId: string;
@@ -119,6 +128,8 @@ export async function getAvailability(opts: {
 
   const service = await db.service.findFirst({ where: { id: serviceId, businessId: business.id, active: true } });
   if (!service) return none("CLOSED");
+  // Pela página (cliente): dia por ordem de chegada não tem horário para agendar. O dono ainda pode encaixar pelo painel.
+  if (enforceWindow && (await isWalkInDay(business.id, date))) return none("WALK_IN");
 
   const earliestStart = earliestStartFor(business, date, enforceWindow);
   if (earliestStart === null) return none("WINDOW");
@@ -170,6 +181,9 @@ export async function createAppointment(input: {
 
   const earliestStart = earliestStartFor(business, input.date, enforceWindow);
   if (earliestStart === null) throw new BookingError("Data fora do período permitido para agendamento.");
+  if (input.source === "ONLINE" && (await isWalkInDay(business.id, input.date))) {
+    throw new BookingError("Nesse dia o atendimento é por ordem de chegada: é só chegar, sem agendar.");
+  }
 
   const phone = normalizePhone(input.clientPhone);
   if (phone.length < 12) throw new BookingError("Informe um telefone válido com DDD.");
@@ -252,6 +266,10 @@ export async function rescheduleAppointment(input: {
   if (!isValidDate(input.date)) throw new BookingError("Data inválida.");
   const earliestStart = earliestStartFor(business, input.date, input.enforceWindow);
   if (earliestStart === null) throw new BookingError("Data fora do período permitido para agendamento.");
+  // Cliente remarcando pela página: não dá para ir para um dia por ordem de chegada
+  if (input.enforceWindow && (await isWalkInDay(business.id, input.date))) {
+    throw new BookingError("Nesse dia o atendimento é por ordem de chegada: é só chegar, sem agendar.");
+  }
 
   return db.$transaction(async (tx) => {
     // trava a agenda desse dia enquanto confere e grava (evita 2 clientes no mesmo horário ao mesmo tempo)

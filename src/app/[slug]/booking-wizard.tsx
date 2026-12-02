@@ -4,7 +4,7 @@ import { useActionState, useCallback, useMemo, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { CalendarDays, Check, ChevronLeft } from "lucide-react";
 import { bookOnline } from "./actions";
-import { TimePicker, type TimeValue } from "@/components/public/time-picker";
+import { TimePicker, type TimeValue, type WalkInDay } from "@/components/public/time-picker";
 import { formatDateLong, WEEKDAYS_SHORT, weekdayOf } from "@/lib/time";
 import { formatDuration, formatMoney } from "@/lib/format";
 
@@ -15,6 +15,7 @@ type Props = {
   slug: string;
   today: string;
   maxAdvanceDays: number;
+  walkIn?: WalkInDay[];
   services: Service[];
   professionals: Professional[];
 };
@@ -26,7 +27,7 @@ const asDate = (d: string) => new Date(`${d}T12:00:00Z`);
 const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** Agendamento em etapas: serviço → profissional → dia e horário → dados. Uma etapa por vez. */
-export function BookingWizard({ slug, today, maxAdvanceDays, services, professionals }: Props) {
+export function BookingWizard({ slug, today, maxAdvanceDays, walkIn = [], services, professionals }: Props) {
   const [state, action] = useActionState(bookOnline, undefined);
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1);
@@ -193,6 +194,7 @@ export function BookingWizard({ slug, today, maxAdvanceDays, services, professio
             pros={dayPros}
             today={today}
             maxAdvanceDays={maxAdvanceDays}
+            walkIn={walkIn}
             value={{ date, time, label: timeLabel }}
             onChange={pickTime}
           />

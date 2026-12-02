@@ -5,7 +5,7 @@ import { todayInTimezone } from "@/lib/time";
 import { whatsappLink } from "@/lib/format";
 import { directionsUrl } from "@/lib/links";
 import { PublicFooter, PublicFrame, PublicHero } from "@/components/public/frame";
-import { openStatus } from "@/lib/open-status";
+import { hm, openStatus } from "@/lib/open-status";
 import { loadClosedDates } from "@/lib/closed-dates";
 import { appUrl } from "@/lib/brand";
 import { BookingWizard } from "./booking-wizard";
@@ -65,6 +65,10 @@ export default async function PublicBookingPage({ params }: Props) {
   const now = nowInTimezone();
   const closedToday = fullDayBlocks.some((b) => b.professionalId === null && blockAppliesOn(b, today, weekdayOf(today)));
   const status = business.workingHours.length ? openStatus(business.workingHours, { weekday: weekdayOf(today), minutes: now.minutes }, closedToday) : null;
+  // Dias por ordem de chegada (abertos, sem agendamento pela página)
+  const walkIn = business.workingHours.filter((h) => h.isOpen && h.walkIn).map((h) => ({ weekday: h.weekday, from: hm(h.startMinutes), until: hm(h.endMinutes), end: h.endMinutes }));
+  const walkToday = walkIn.find((w) => w.weekday === weekdayOf(today));
+  const walkInToday = walkToday && !closedToday && now.minutes < walkToday.end ? { until: walkToday.until } : null;
 
   return (
     <PublicFrame
@@ -87,6 +91,7 @@ export default async function PublicBookingPage({ params }: Props) {
         instagram={business.instagram}
         directionsHref={business.homeService ? null : directionsUrl(business.mapsUrl, business.address)}
         reviewHref={business.reviewUrl}
+        walkInToday={walkInToday}
       />
       {!hasAccess(business) ? (
         <div className="hb-card hb-glass">
@@ -103,6 +108,7 @@ export default async function PublicBookingPage({ params }: Props) {
           slug={business.slug}
           today={today}
           maxAdvanceDays={business.maxAdvanceDays}
+          walkIn={walkIn.map(({ weekday, from, until }) => ({ weekday, from, until }))}
           services={business.services.map((s) => ({
             id: s.id,
             name: s.name,

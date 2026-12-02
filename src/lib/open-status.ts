@@ -3,11 +3,11 @@
 // estabelecimento aparece aberto da hora que abre até a hora que fecha.
 import { minutesToTime } from "./time";
 
-type Hour = { weekday: number; isOpen: boolean; startMinutes: number; endMinutes: number; breakStart: number | null; breakEnd: number | null };
+type Hour = { weekday: number; isOpen: boolean; startMinutes: number; endMinutes: number; breakStart: number | null; breakEnd: number | null; walkIn?: boolean };
 
 const DAY = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 /** 540 → "9h", 1110 → "18h30" */
-const hm = (m: number) => {
+export const hm = (m: number) => {
   const [h, min] = minutesToTime(m).split(":");
   return `${Number(h)}h${min === "00" ? "" : min}`;
 };
@@ -16,8 +16,10 @@ export function openStatus(hours: Hour[], now: { weekday: number; minutes: numbe
   const today = hours.find((h) => h.weekday === now.weekday);
   if (today?.isOpen && !closedToday) {
     const m = now.minutes;
-    if (m >= today.startMinutes && m < today.endMinutes) return { open: true, text: `até ${hm(today.endMinutes)}` };
-    if (m < today.startMinutes) return { open: false, text: `abre hoje às ${hm(today.startMinutes)}` };
+    // dia por ordem de chegada: avisa já no selo do topo
+    const walk = today.walkIn ? "por ordem de chegada, " : "";
+    if (m >= today.startMinutes && m < today.endMinutes) return { open: true, text: `${walk}até ${hm(today.endMinutes)}` };
+    if (m < today.startMinutes) return { open: false, text: `${walk}abre hoje às ${hm(today.startMinutes)}` };
   }
   for (let i = 1; i <= 7; i++) {
     const wd = (now.weekday + i) % 7;

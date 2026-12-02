@@ -41,6 +41,8 @@ export type PublicHeroProps = {
   instagram?: string | null;
   directionsHref?: string | null;
   reviewHref?: string | null;
+  /** Hoje o atendimento é por ordem de chegada (sem agendamento pela página) */
+  walkInToday?: { until: string } | null;
 };
 
 /** Topo: logo com anel, nome, frase, "Aberto agora" e botões de contato. */
@@ -89,6 +91,15 @@ export function PublicHero(p: PublicHeroProps) {
         )}
       </div>
       {p.description && <p className="hb-desc">{p.description}</p>}
+          {p.walkInToday && (
+        <div className="hb-walkin hb-glass" data-testid="walkin-today">
+          <span className="hb-walkin-ic" aria-hidden="true">✂️</span>
+          <span>
+            <b>Hoje é por ordem de chegada</b>
+            <small>Não precisa agendar: é só chegar até as {p.walkInToday.until}. Se tiver alguém na frente, você aguarda um pouquinho.</small>
+          </span>
+        </div>
+      )}
     </header>
   );
 }

@@ -73,6 +73,19 @@
 .hb-has-cover .hb-badges, .hb-has-cover .hb-actions { justify-content: flex-start; margin-left: 0; margin-right: 0; }
 .hb-has-cover .hb-desc { margin-left: 0; }
 
+/* Dia por ordem de chegada: aviso no topo e marca nos dias */
+.hb-walkin { margin: 18px auto 0; max-width: 34rem; padding: 16px; border-radius: 22px; display: flex; gap: 12px; align-items: flex-start; text-align: left; }
+.hb-walkin-ic { flex: none; width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; font-size: 20px; background: linear-gradient(135deg, #fbbf24, #ea580c); }
+.hb-walkin b { display: block; font-size: 15.5px; color: var(--fg); }
+.hb-walkin small { display: block; margin-top: 3px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.hb-day.walk { border-style: dashed; }
+.hb-day em.walk { color: #fb923c; font-style: normal; }
+.hb-day.sel em.walk { color: #fff; }
+.hb-walkbox { margin-top: 4px; padding: 18px 16px; border-radius: 20px; border: 1.5px dashed rgba(251, 146, 60, 0.6); background: rgba(251, 146, 60, 0.08); text-align: center; }
+.hb-walkbox div { font-size: 28px; }
+.hb-walkbox b { display: block; margin-top: 6px; font-size: 16px; color: var(--fg); }
+.hb-walkbox span { display: block; margin-top: 4px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+
 /* Cartão do agendamento (passo a passo) */
 .hb-card { margin: 20px 14px 0; border-radius: 30px; padding: 20px 16px; }
 .hb-progress { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }

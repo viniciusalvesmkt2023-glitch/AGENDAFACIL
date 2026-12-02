@@ -353,13 +353,15 @@ export async function saveWorkingHours(_: ActionState, formData: FormData): Prom
   const week = parseWeek(formData);
   if ("error" in week) return { error: week.error };
   await db.$transaction(
-    week.rows.map(({ weekday, ...data }) =>
-      db.workingHour.upsert({
+    week.rows.map(({ weekday, ...rest }) => {
+      // Dia aberto "por ordem de chegada": sem agendamento pela página
+      const data = { ...rest, walkIn: rest.isOpen && formData.get(`walkin_${weekday}`) === "1" };
+      return db.workingHour.upsert({
         where: { businessId_weekday: { businessId: user.businessId, weekday } },
         update: data,
         create: { businessId: user.businessId, weekday, ...data },
-      }),
-    ),
+      });
+    }),
   );
   revalidatePath("/painel/horarios");
   return { success: "Horários salvos." };

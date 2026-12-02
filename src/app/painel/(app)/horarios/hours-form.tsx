@@ -14,6 +14,7 @@ type Day = {
   end: string;
   breakStart: string;
   breakEnd: string;
+  walkIn?: boolean;
 };
 
 /**
@@ -24,6 +25,8 @@ export function HoursForm({ days, professional }: { days: Day[]; professional?: 
   const [state, action] = useActionState(professional ? saveProfessionalHours : saveWorkingHours, undefined);
   const [open, setOpen] = useState<Record<number, boolean>>(Object.fromEntries(days.map((d) => [d.weekday, d.isOpen])));
   const [custom, setCustom] = useState(professional?.customHours ?? true);
+  // Dia aberto por ordem de chegada (só no horário do estabelecimento)
+  const [walk, setWalk] = useState<Record<number, boolean>>(Object.fromEntries(days.map((d) => [d.weekday, !!d.walkIn])));
 
   return (
     <form action={action} className="space-y-3">
@@ -55,9 +58,41 @@ export function HoursForm({ days, professional }: { days: Day[]; professional?: 
               />
               <p className="min-w-0 flex-1 truncate font-semibold text-navy-900">{d.label}</p>
               {!isOpen && <span className="shrink-0 text-sm text-zinc-400">Fechado</span>}
+              {isOpen && !professional && walk[d.weekday] && <span className="shrink-0 text-xs font-bold text-brand-700">Ordem de chegada</span>}
             </div>
             {/* Campos sempre enviados (ficam escondidos quando o dia está fechado) */}
             <div className={isOpen ? "mt-3 space-y-3" : "hidden"}>
+              {!professional && (
+                <div className="space-y-2">
+                  <input type="hidden" name={`walkin_${d.weekday}`} value={walk[d.weekday] ? "1" : "0"} />
+                  <div className="grid grid-cols-2 gap-1 rounded-2xl bg-zinc-100 p-1" role="radiogroup" aria-label={`Como funciona ${d.label}`}>
+                    {[
+                      { v: false, label: "📅 Com agendamento" },
+                      { v: true, label: "✂️ Ordem de chegada" },
+                    ].map((o) => {
+                      const on = !!walk[d.weekday] === o.v;
+                      return (
+                        <button
+                          key={String(o.v)}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          data-testid={`mode-${d.weekday}-${o.v ? "chegada" : "agenda"}`}
+                          onClick={() => setWalk((w) => ({ ...w, [d.weekday]: o.v }))}
+                          className={`rounded-xl px-2 py-2 text-[13px] font-bold transition ${on ? (o.v ? "bg-[var(--ui-solid)] text-brand-700 shadow-sm" : "bg-[var(--ui-solid)] text-navy-900 shadow-sm") : "text-zinc-500"}`}
+                        >
+                          {o.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {walk[d.weekday] && (
+                    <p className="rounded-xl bg-brand-50 px-3 py-2 text-[12.5px] leading-snug text-brand-800">
+                      Nesse dia o cliente não agenda: a página mostra <b>&quot;Por ordem de chegada · é só chegar&quot;</b> com o horário abaixo.
+                    </p>
+                  )}
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <label className="min-w-0">
                   <span className="label">Abre</span>

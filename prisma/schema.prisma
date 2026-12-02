@@ -290,6 +290,8 @@ model WorkingHour {
   endMinutes   Int
   breakStart   Int?
   breakEnd     Int?
+  // Dia aberto sem agendamento: atende por ordem de chegada (a página mostra "é só chegar")
+  walkIn       Boolean  @default(false)
 
   @@unique([businessId, weekday])
 }

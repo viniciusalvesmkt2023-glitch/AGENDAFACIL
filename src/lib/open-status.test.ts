@@ -19,4 +19,9 @@ describe("aberto agora", () => {
   it("bloqueado hoje", () => {
     expect(openStatus(week, { weekday: 1, minutes: 600 }, true)).toEqual({ open: false, text: "abre amanhã às 9h" });
   });
+  it("dia por ordem de chegada avisa no selo", () => {
+    const h = [{ weekday: 5, isOpen: true, startMinutes: 480, endMinutes: 1200, breakStart: null, breakEnd: null, walkIn: true }];
+    expect(openStatus(h, { weekday: 5, minutes: 600 })).toEqual({ open: true, text: "por ordem de chegada, até 20h" });
+    expect(openStatus(h, { weekday: 5, minutes: 420 })).toEqual({ open: false, text: "por ordem de chegada, abre hoje às 8h" });
+  });
 });
