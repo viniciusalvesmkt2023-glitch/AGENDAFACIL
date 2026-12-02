@@ -302,7 +302,8 @@ export default async function AppointmentPage({ params, searchParams }: Props) {
                 <>Falta{missing === 1 ? "" : "m"} só <b>{missing} selo{missing === 1 ? "" : "s"}</b> para {card.next}!</>
               )}
             </p>
-            <div className="lk-st">
+            {/* sempre em fileiras iguais: até 6 numa linha; mais que isso, 2 linhas (12 → 6+6, 10 → 5+5, 8 → 4+4) */}
+            <div className="lk-st" style={{ "--cols": card.goal <= 6 ? card.goal : Math.ceil(card.goal / 2) } as React.CSSProperties}>
               {Array.from({ length: card.goal }, (_, i) => {
                 const last = i === card.goal - 1;
                 const on = i < card.count;
