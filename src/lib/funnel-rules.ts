@@ -41,44 +41,46 @@ export type TemplateDef = {
 
 const EX = { nome: "Rafael", negocio: "Barbearia do Rafa", n: "4 agendamentos", falta: "cadastrar seus serviços", data: "08/12" };
 
+// Botão das primeiras versões aprovadas (não vai mais nas mensagens novas, para ninguém sair por um toque sem querer).
+// Continua valendo: quem tocar nele numa mensagem antiga, ou escrever "parar", sai do funil.
 export const STOP_BUTTON = "Parar mensagens";
 
 export const TEMPLATES: TemplateDef[] = [
   {
-    key: "d0", day: 0, label: "Boas-vindas", link: { text: "Abrir meu painel", target: "painel" }, quick: [STOP_BUTTON], example: EX,
-    body: "Oi, {nome}! Aqui é da HoraBoa 👋\nQue bom ter a {negocio} com a gente! Seu teste grátis de 7 dias já está valendo.\nO primeiro passo é deixar seu link de agendamento pronto. Leva uns 5 minutinhos.\nQualquer dúvida, é só responder aqui que eu te ajudo.",
+    key: "d0", day: 0, label: "Boas-vindas", link: { text: "Abrir meu painel", target: "painel" }, quick: [], example: EX,
+    body: "Oi, {nome}! Seu teste grátis de 7 dias na HoraBoa já começou 👋 Deixe o link da {negocio} pronto em 5 minutinhos. Qualquer dúvida, é só responder aqui.",
   },
   {
     key: "d1", day: 1, label: "Ajuda na configuração", link: { text: "Continuar configuração", target: "configurar" }, quick: ["Quero ajuda"], example: EX,
-    body: "Oi, {nome}! Vi que a configuração da {negocio} ficou pela metade 🙂\nFalta pouco: {falta}. Depois disso seu link já pode receber agendamentos.\nSe travou em alguma parte, me chama aqui que eu te ajudo.",
+    body: "Oi, {nome}! Falta pouco para a agenda da {negocio} ficar pronta: {falta}. Se travou em alguma parte, me chama aqui 🙂",
   },
   {
-    key: "d3_com", day: 3, label: "Como está sendo?", variant: "Já teve agendamento", link: { text: "Abrir meu painel", target: "painel" }, quick: [STOP_BUTTON], example: EX,
-    body: "Oi, {nome}! Passando para saber como está sendo 😊\nA {negocio} já recebeu {n} pelo link. Mandou bem!\nDica: coloque o link na bio do Instagram e no status do WhatsApp. É onde os clientes mais clicam.",
+    key: "d3_com", day: 3, label: "Como está sendo?", variant: "Já teve agendamento", link: { text: "Abrir meu painel", target: "painel" }, quick: [], example: EX,
+    body: "Oi, {nome}! A {negocio} já recebeu {n} pelo link 🎉 Dica: coloque o link na bio do Instagram, é onde os clientes mais clicam.",
   },
   {
-    key: "d3_sem", day: 3, label: "Como está sendo?", variant: "Ainda sem agendamento", link: { text: "Abrir meu painel", target: "painel" }, quick: [STOP_BUTTON], example: EX,
-    body: "Oi, {nome}! Passando para saber como está sendo 😊\nA agenda da {negocio} já está no ar, só falta os clientes conhecerem o link.\nUma dica que funciona: mande o link para quem sempre te pede horário pelo WhatsApp. No painel tem uma mensagem pronta para você só copiar e enviar.",
+    key: "d3_sem", day: 3, label: "Como está sendo?", variant: "Ainda sem agendamento", link: { text: "Abrir meu painel", target: "painel" }, quick: [], example: EX,
+    body: "Oi, {nome}! A agenda da {negocio} já está no ar 😊 Mande o link para quem te pede horário no WhatsApp. No painel tem uma mensagem pronta para copiar.",
   },
   {
     key: "d6_com", day: 6, label: "Teste termina amanhã", variant: "Já teve agendamento", link: { text: "Ver planos", target: "planos" }, quick: ["Tenho uma dúvida"], example: EX,
-    body: "Oi, {nome}! Seu teste grátis da HoraBoa termina amanhã.\nNesses dias a {negocio} recebeu {n}. Para continuar com a agenda online, os lembretes no WhatsApp e o cartão fidelidade, é só escolher um plano:\n• Mensal: R$ 37,90\n• Anual: sai por R$ 27,90 por mês\nDá para pagar no Pix ou no cartão.",
+    body: "Oi, {nome}! Seu teste termina amanhã e a {negocio} já recebeu {n}. Para continuar, os planos começam em R$ 27,90 por mês no anual.",
   },
   {
     key: "d6_sem", day: 6, label: "Teste termina amanhã", variant: "Ainda sem agendamento", link: { text: "Ver planos", target: "planos" }, quick: ["Tenho uma dúvida"], example: EX,
-    body: "Oi, {nome}! Seu teste grátis da HoraBoa termina amanhã.\nSe ainda não deu tempo de testar direito a agenda da {negocio}, me responde aqui que eu te ajudo a colocar tudo para rodar.\nPara continuar depois do teste, os planos começam em R$ 27,90 por mês no anual. Dá para pagar no Pix ou no cartão.",
+    body: "Oi, {nome}! Seu teste grátis termina amanhã. Se não deu tempo de testar a agenda da {negocio}, me responde aqui que eu te ajudo 🙂",
   },
   {
-    key: "d8", day: 8, label: "O teste terminou", link: { text: "Reativar minha agenda", target: "planos" }, quick: [STOP_BUTTON], example: EX,
-    body: "Oi, {nome}! O teste da {negocio} terminou, mas fica tranquilo: seus serviços, horários e clientes continuam guardados.\nSeu link de agendamento fica pausado até você escolher um plano. Quando escolher, tudo volta na hora, do jeitinho que você deixou.",
+    key: "d8", day: 8, label: "O teste terminou", link: { text: "Reativar minha agenda", target: "planos" }, quick: [], example: EX,
+    body: "Oi, {nome}! O teste da {negocio} terminou, mas seus serviços e clientes continuam guardados. Escolha um plano e seu link volta na hora.",
   },
   {
-    key: "d15", day: 15, label: "Lembrete + oferta", link: { text: "Quero voltar", target: "planos" }, quick: [STOP_BUTTON], example: EX,
-    body: "Oi, {nome}! Tudo bem por aí?\nCliente que esquece o horário é cadeira vazia e dinheiro que não volta. Os lembretes automáticos da HoraBoa ajudam a {negocio} a ter menos faltas 💈\nSe quiser voltar, preparei uma condição especial para você: o primeiro mês por R$ 9,90. Vale até {data}, é só tocar no botão abaixo.",
+    key: "d15", day: 15, label: "Lembrete + oferta", link: { text: "Quero voltar", target: "planos" }, quick: [], example: EX,
+    body: "Oi, {nome}! Preparei uma condição para a {negocio} voltar: o primeiro mês por R$ 9,90, válida até {data}. É só tocar no botão abaixo 💈",
   },
   {
     key: "d30", day: 30, label: "Despedida", quick: ["O preço", "Faltou alguma função", "Não tive tempo"], example: EX,
-    body: "Oi, {nome}! Essa é a minha última mensagem, prometo 🙂\nSe um dia quiser a agenda da {negocio} funcionando sozinha de novo, sua conta continua aqui, com tudo guardado.\nObrigado por ter testado a HoraBoa! Me conta: o que faltou para você continuar?",
+    body: "Oi, {nome}! Essa é minha última mensagem, prometo 🙂 A conta da {negocio} continua guardada. Me conta: o que faltou para você continuar?",
   },
   {
     key: "retomar", day: null, label: "Retomar conversa", quick: [], example: EX,

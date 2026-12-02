@@ -217,7 +217,7 @@ export default async function FunnelPage({ searchParams }: Props) {
             <div className="wc-rules">
               <div className="wc-rule"><span className="ad-ic ad-g-green"><CheckCircle2 /></span><span><b>Assinou, parou</b><small>O funil acaba na hora em que a pessoa assina.</small></span></div>
               <div className="wc-rule"><span className="ad-ic ad-g-purple"><MessageCircle /></span><span><b>Respondeu, pausa 2 dias</b><small>Para você conversar sem mensagem automática no meio.</small></span></div>
-              <div className="wc-rule"><span className="ad-ic ad-g-red"><Ban /></span><span><b>&quot;Parar mensagens&quot;</b><small>Nunca mais recebe nada do funil.</small></span></div>
+              <div className="wc-rule"><span className="ad-ic ad-g-red"><Ban /></span><span><b>Escreveu &quot;parar&quot;</b><small>Quem responder &quot;parar&quot; ou &quot;sair&quot; nunca mais recebe nada do funil.</small></span></div>
               <div className="wc-rule"><span className="ad-ic ad-g-blue"><Clock /></span><span><b>Horário educado</b><small>9h às 11h30 e 14h às 17h, de segunda a sábado.</small></span></div>
               <div className="wc-rule"><span className="ad-ic ad-g-amber"><RotateCcw /></span><span><b>Dia cheio</b><small>Se a Meta recusar pelo limite, tenta de novo no dia seguinte.</small></span></div>
             </div>
