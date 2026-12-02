@@ -88,7 +88,7 @@ export function HoursForm({ days, professional }: { days: Day[]; professional?: 
                   </div>
                   {walk[d.weekday] && (
                     <p className="rounded-xl bg-brand-50 px-3 py-2 text-[12.5px] leading-snug text-brand-800">
-                      Nesse dia o cliente não agenda: a página mostra <b>&quot;Por ordem de chegada · é só chegar&quot;</b> com o horário abaixo.
+                      Nesse dia o cliente não agenda: a página avisa <b>&quot;Hoje não tem agendamento&quot;</b> e que os atendimentos são por ordem de chegada, no horário abaixo.
                     </p>
                   )}
                 </div>

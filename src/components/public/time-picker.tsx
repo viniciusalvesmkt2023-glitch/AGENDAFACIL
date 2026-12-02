@@ -111,9 +111,9 @@ export function TimePicker({
       {walkDay && date ? (
         <div className="hb-walkbox" data-testid="walkin-day">
           <div aria-hidden="true">✂️</div>
-          <b>{date === today ? "Hoje" : WEEKDAYS_LONG[weekdayOf(date)]} é por ordem de chegada</b>
+          <b>{date === today ? "Hoje" : WEEKDAYS_LONG[weekdayOf(date)]} não tem agendamento</b>
           <span>
-            Nesse dia não tem agendamento: é só chegar das {walkDay.from} às {walkDay.until}
+            Os atendimentos {date === today ? "de hoje" : "desse dia"} são por ordem de chegada, das {walkDay.from} às {walkDay.until}
             {walkDay.lunchFrom ? ` (almoço das ${walkDay.lunchFrom} às ${walkDay.lunchTo})` : ""}.
             <br />
             Quer garantir um horário? Escolha outro dia acima.

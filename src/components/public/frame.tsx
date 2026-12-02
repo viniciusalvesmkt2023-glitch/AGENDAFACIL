@@ -95,7 +95,7 @@ export function PublicHero(p: PublicHeroProps) {
         <div className="hb-walkin hb-glass" data-testid="walkin-today">
           <span className="hb-walkin-ic" aria-hidden="true">✂️</span>
           <span>
-            <b>Hoje é por ordem de chegada</b>
+            <b>Hoje não tem agendamento</b>
             <small>{p.walkInToday.text}</small>
           </span>
         </div>

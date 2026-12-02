@@ -34,15 +34,18 @@ export function openStatus(hours: Hour[], now: { weekday: number; minutes: numbe
 const inBreak = (h: Hour, m: number) => h.breakStart != null && h.breakEnd != null && m >= h.breakStart && m < h.breakEnd;
 
 /**
- * Texto do aviso "Hoje é por ordem de chegada" (inclui o almoço, se tiver). null = já fechou hoje.
+ * Texto do aviso "Hoje não tem agendamento" (atendimento por ordem de chegada; inclui o almoço, se tiver).
+ * null = já fechou hoje.
  */
 export function walkInText(h: Hour, m: number): string | null {
   if (m >= h.endMinutes) return null;
   const lunch = h.breakStart != null && h.breakEnd != null ? { from: hm(h.breakStart), to: hm(h.breakEnd) } : null;
-  if (inBreak(h, m)) return `Agora estamos no horário de almoço: voltamos às ${lunch!.to}. Depois é só chegar até as ${hm(h.endMinutes)}.`;
+  if (inBreak(h, m)) {
+    return `Os atendimentos de hoje são por ordem de chegada. Agora estamos no horário de almoço: voltamos às ${lunch!.to} e atendemos até as ${hm(h.endMinutes)}.`;
+  }
   if (m < h.startMinutes) {
-    return `Não precisa agendar: é só chegar das ${hm(h.startMinutes)} às ${hm(h.endMinutes)}${lunch ? `, com pausa para almoço das ${lunch.from} às ${lunch.to}` : ""}.`;
+    return `Os atendimentos de hoje são por ordem de chegada, das ${hm(h.startMinutes)} às ${hm(h.endMinutes)}${lunch ? `, com pausa para almoço das ${lunch.from} às ${lunch.to}` : ""}.`;
   }
   const lunchAhead = lunch && m < h.breakStart! ? ` Pausa para almoço das ${lunch.from} às ${lunch.to}.` : "";
-  return `Não precisa agendar: é só chegar até as ${hm(h.endMinutes)}.${lunchAhead} Se tiver alguém na frente, você aguarda um pouquinho.`;
+  return `Os atendimentos de hoje são por ordem de chegada, até as ${hm(h.endMinutes)}.${lunchAhead}`;
 }

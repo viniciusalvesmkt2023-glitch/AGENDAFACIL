@@ -182,7 +182,7 @@ export async function createAppointment(input: {
   const earliestStart = earliestStartFor(business, input.date, enforceWindow);
   if (earliestStart === null) throw new BookingError("Data fora do período permitido para agendamento.");
   if (input.source === "ONLINE" && (await isWalkInDay(business.id, input.date))) {
-    throw new BookingError("Nesse dia o atendimento é por ordem de chegada: é só chegar, sem agendar.");
+    throw new BookingError("Nesse dia não tem agendamento: os atendimentos são por ordem de chegada.");
   }
 
   const phone = normalizePhone(input.clientPhone);
@@ -268,7 +268,7 @@ export async function rescheduleAppointment(input: {
   if (earliestStart === null) throw new BookingError("Data fora do período permitido para agendamento.");
   // Cliente remarcando pela página: não dá para ir para um dia por ordem de chegada
   if (input.enforceWindow && (await isWalkInDay(business.id, input.date))) {
-    throw new BookingError("Nesse dia o atendimento é por ordem de chegada: é só chegar, sem agendar.");
+    throw new BookingError("Nesse dia não tem agendamento: os atendimentos são por ordem de chegada.");
   }
 
   return db.$transaction(async (tx) => {

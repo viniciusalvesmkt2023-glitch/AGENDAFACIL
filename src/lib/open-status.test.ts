@@ -28,11 +28,11 @@ describe("aberto agora", () => {
     const h = { weekday: 5, isOpen: true, startMinutes: 480, endMinutes: 1200, breakStart: 720, breakEnd: 780, walkIn: true };
     expect(openStatus([h], { weekday: 5, minutes: 740 })).toEqual({ open: false, label: "Horário de almoço", text: "volta às 13h" });
     expect(openStatus([h], { weekday: 5, minutes: 800 })).toEqual({ open: true, text: "por ordem de chegada, até 20h" });
-    expect(walkInText(h, 600)).toBe("Não precisa agendar: é só chegar até as 20h. Pausa para almoço das 12h às 13h. Se tiver alguém na frente, você aguarda um pouquinho.");
-    expect(walkInText(h, 740)).toBe("Agora estamos no horário de almoço: voltamos às 13h. Depois é só chegar até as 20h.");
-    expect(walkInText(h, 800)).toBe("Não precisa agendar: é só chegar até as 20h. Se tiver alguém na frente, você aguarda um pouquinho.");
-    expect(walkInText(h, 420)).toBe("Não precisa agendar: é só chegar das 8h às 20h, com pausa para almoço das 12h às 13h.");
+    expect(walkInText(h, 600)).toBe("Os atendimentos de hoje são por ordem de chegada, até as 20h. Pausa para almoço das 12h às 13h.");
+    expect(walkInText(h, 740)).toBe("Os atendimentos de hoje são por ordem de chegada. Agora estamos no horário de almoço: voltamos às 13h e atendemos até as 20h.");
+    expect(walkInText(h, 800)).toBe("Os atendimentos de hoje são por ordem de chegada, até as 20h.");
+    expect(walkInText(h, 420)).toBe("Os atendimentos de hoje são por ordem de chegada, das 8h às 20h, com pausa para almoço das 12h às 13h.");
     expect(walkInText(h, 1200)).toBeNull();
-    expect(walkInText({ ...h, breakStart: null, breakEnd: null }, 600)).toBe("Não precisa agendar: é só chegar até as 20h. Se tiver alguém na frente, você aguarda um pouquinho.");
+    expect(walkInText({ ...h, breakStart: null, breakEnd: null }, 600)).toBe("Os atendimentos de hoje são por ordem de chegada, até as 20h.");
   });
 });
