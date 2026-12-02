@@ -34,22 +34,41 @@ export function stampCutoff(today: string, months: number | null | undefined): s
   return dt.toISOString().slice(0, 10);
 }
 
-/** O atendimento dá selo? (concluído, ou pago e já aconteceu; não cancelado/falta; não pago com prêmio; serviço participa) */
+/** O horário do atendimento já passou? (sem a hora de agora, só conta o dia já ter passado) */
+function finished(a: { date: string; endMinutes?: number }, today: string, nowMin?: number): boolean {
+  if (a.date < today) return true;
+  return a.date === today && nowMin !== undefined && (a.endMinutes ?? 24 * 60) <= nowMin;
+}
+
+/** Conta como atendido: concluído, pago (e já aconteceu) ou confirmado e o horário já passou. */
+function attended(a: { status: string; paymentStatus: string; date: string; endMinutes?: number }, today: string, nowMin?: number): boolean {
+  return a.status === "COMPLETED" || (a.paymentStatus === "PAID" && a.date <= today) || (a.status === "CONFIRMED" && finished(a, today, nowMin));
+}
+
+/**
+ * O atendimento dá selo? (concluído, pago e já aconteceu, ou confirmado e o horário já passou; não cancelado/falta;
+ * não pago com prêmio; serviço participa)
+ */
 export function earnsStamp(
-  a: { status: string; paymentStatus: string; date: string; serviceId: string; loyaltyRewardId: string | null },
+  a: { status: string; paymentStatus: string; date: string; endMinutes?: number; serviceId: string; loyaltyRewardId: string | null },
   cfg: { loyaltyEnabled: boolean; loyaltyServiceIds: string[]; startDate: string | null },
   today: string,
+  nowMin?: number,
 ): boolean {
   if (!cfg.loyaltyEnabled || !cfg.startDate) return false;
   if (a.status === "CANCELED" || a.status === "NO_SHOW") return false;
   if (a.loyaltyRewardId) return false;
   if (a.date < cfg.startDate) return false;
   if (cfg.loyaltyServiceIds.length && !cfg.loyaltyServiceIds.includes(a.serviceId)) return false;
-  return a.status === "COMPLETED" || (a.paymentStatus === "PAID" && a.date <= today);
+  return attended(a, today, nowMin);
 }
 
-/** O selo que existe precisa sair? (cancelou, faltou, reabriu sem pagar, ou usou prêmio) */
-export function losesStamp(a: { status: string; paymentStatus: string; date: string; loyaltyRewardId: string | null }, today: string): boolean {
+/** O selo que existe precisa sair? (cancelou, faltou, usou prêmio, ou voltou para antes do atendimento sem pagar) */
+export function losesStamp(
+  a: { status: string; paymentStatus: string; date: string; endMinutes?: number; loyaltyRewardId: string | null },
+  today: string,
+  nowMin?: number,
+): boolean {
   if (a.status === "CANCELED" || a.status === "NO_SHOW" || a.loyaltyRewardId) return true;
-  return !(a.status === "COMPLETED" || (a.paymentStatus === "PAID" && a.date <= today));
+  return !attended(a, today, nowMin);
 }

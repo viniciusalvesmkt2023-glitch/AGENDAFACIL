@@ -6,6 +6,7 @@ import { hasAccess } from "@/lib/subscription";
 import { addDays, todayInTimezone } from "@/lib/time";
 import { evolutionConfigured } from "@/lib/evolution";
 import { isCronAuthorized } from "@/lib/cron-auth";
+import { syncDueStamps } from "@/lib/loyalty-sync";
 
 // Envia os lembretes de WhatsApp que estão no horário, conforme a configuração de cada estabelecimento.
 // Deve ser chamada a cada 15 minutos por um agendador (Vercel Cron ou cron-job.org),
@@ -16,7 +17,12 @@ export async function GET(req: NextRequest) {
   if (!isCronAuthorized(req)) {
     return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   }
-  if (!evolutionConfigured()) return NextResponse.json({ skipped: "WhatsApp não configurado" });
+  // Cartão fidelidade: atendimento confirmado que já passou ganha o selo sozinho
+  const stamps = await syncDueStamps().catch((e) => {
+    console.error("[fidelidade] selos automáticos", e);
+    return -1;
+  });
+  if (!evolutionConfigured()) return NextResponse.json({ skipped: "WhatsApp não configurado", stamps });
 
   const now = new Date();
   const today = todayInTimezone();
@@ -68,5 +74,5 @@ export async function GET(req: NextRequest) {
     for (const r of batch) results[r]++;
     if (i + 10 < due.length) await new Promise((r) => setTimeout(r, 1500));
   }
-  return NextResponse.json({ checked: candidates.length, due: due.length, ...results });
+  return NextResponse.json({ checked: candidates.length, due: due.length, ...results, stamps });
 }

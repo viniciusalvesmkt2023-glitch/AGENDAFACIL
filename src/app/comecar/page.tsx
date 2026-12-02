@@ -8,6 +8,9 @@ import { BusinessTypeIcon } from "@/components/business-type-icon";
 import { formatPhone } from "@/lib/format";
 import { minutesToTime } from "@/lib/time";
 import { ConnectPanel } from "@/app/painel/(app)/whatsapp/connect-panel";
+// Visual do bloco de conexão (o mesmo da tela WhatsApp do painel)
+import "@/app/painel/painel.css";
+import "@/app/painel/(app)/whatsapp/whatsapp.css";
 import { finishOnboarding, saveTypeStep } from "./actions";
 import { LAST_STEP } from "./config";
 import { StepFooter, StepProgress, StepTitle } from "./step-ui";
@@ -94,17 +97,31 @@ export default async function OnboardingPage({ searchParams }: Props) {
           <StepTitle title="Conecte seu WhatsApp">
             Seus clientes recebem a confirmação e o lembrete do <strong>seu número</strong>. Isso diminui muito as faltas.
           </StepTitle>
-          <div className="card p-4 md:p-5">
-            {!evolutionConfigured() ? (
+          {!evolutionConfigured() ? (
+            <div className="card p-4 md:p-5">
               <p className="text-sm text-amber-700">O envio de WhatsApp está sendo configurado na plataforma. Você poderá conectar depois no menu WhatsApp.</p>
-            ) : b.whatsappStatus === "CONNECTED" ? (
+            </div>
+          ) : b.whatsappStatus === "CONNECTED" ? (
+            <div className="card p-4 md:p-5">
               <p className="flex items-center gap-2 font-semibold text-emerald-700">
                 <CheckCircle2 className="h-5 w-5" /> WhatsApp conectado{b.whatsappNumber ? `: ${formatPhone(b.whatsappNumber)}` : ""}
               </p>
-            ) : (
-              <ConnectPanel connecting={b.whatsappStatus === "CONNECTING"} defaultPhone={b.phone ?? ""} />
-            )}
-          </div>
+            </div>
+          ) : (
+            // Mesmo bloco escuro da tela WhatsApp do painel (opções em cartões e botão verde)
+            <div className="pn" style={{ minHeight: 0, isolation: "auto" }} data-testid="wa-connect">
+              <section className="wz-hero off" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
+                <div>
+                  <div className="wz-hh">
+                    <span className="wz-wai"><MessageCircle /></span>
+                    <div className="min-w-0"><small>WhatsApp do estabelecimento</small><b>{b.whatsappStatus === "CONNECTING" ? "Quase lá…" : "Conecte em 1 minuto"}</b></div>
+                    <span className="wz-st off"><i />{b.whatsappStatus === "CONNECTING" ? "Conectando" : "Desconectado"}</span>
+                  </div>
+                  <ConnectPanel connecting={b.whatsappStatus === "CONNECTING"} defaultPhone={b.phone ?? ""} />
+                </div>
+              </section>
+            </div>
+          )}
           <p className="mt-3 flex items-start gap-2 text-sm text-zinc-500">
             <MessageCircle className="mt-0.5 h-4 w-4 shrink-0" /> Você pode mudar os textos e quando os lembretes são enviados no menu WhatsApp.
           </p>

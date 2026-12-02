@@ -306,9 +306,11 @@ export default async function AppointmentPage({ params, searchParams }: Props) {
               {Array.from({ length: card.goal }, (_, i) => {
                 const last = i === card.goal - 1;
                 const on = i < card.count;
+                // selo "a caminho": atendimento confirmado que ainda vai acontecer
+                const soon = !on && i < card.count + card.pending;
                 return (
-                  <i key={i} className={on ? "on" : last ? "gift" : ""} style={on ? { animationDelay: `${0.15 + i * 0.12}s` } : undefined}>
-                    {on ? "✓" : last ? "🎁" : ""}
+                  <i key={i} className={on ? "on" : soon ? `soon${last ? " gift" : ""}` : last ? "gift" : ""} style={on ? { animationDelay: `${0.15 + i * 0.12}s` } : undefined} title={soon ? "Selo a caminho: entra depois do atendimento" : undefined}>
+                    {on ? "✓" : last ? "🎁" : soon ? "+1" : ""}
                   </i>
                 );
               })}
@@ -319,7 +321,9 @@ export default async function AppointmentPage({ params, searchParams }: Props) {
                 ? "É só agendar e usar."
                 : completes
                   ? "Este atendimento completa o seu cartão ✨"
-                  : card.stampMonths
+                  : card.pending > 0
+                    ? "O selo deste atendimento já está a caminho: entra no cartão depois do atendimento."
+                    : card.stampMonths
                     ? `Cada atendimento vale 1 selo. Os selos valem ${card.stampMonths} meses.`
                     : "Cada atendimento concluído vale 1 selo."}
             </p>

@@ -2,7 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import { db } from "./db";
 import { appUrl } from "./brand";
-import { TIMEZONE, nowInTimezone } from "./time";
+import { TIMEZONE, addDays, localToUtc, nowInTimezone } from "./time";
 import { earnsStamp, losesStamp, priceAfterReward, rewardLabel, stampCutoff } from "./loyalty";
 import { sendClientText } from "./notifications";
 
@@ -48,9 +48,30 @@ export async function loyaltyCard(b: Biz, clientId: string) {
     availableRewards(b.id, clientId),
     b.loyaltyRewardServiceId ? db.service.findUnique({ where: { id: b.loyaltyRewardServiceId }, select: { name: true } }) : null,
   ]);
+  // Selos "a caminho": atendimentos confirmados que ainda vão acontecer (entram sozinhos depois do horário)
+  const now = nowInTimezone();
+  const start = b.loyaltyStartedAt ? localDate(b.loyaltyStartedAt) : null;
+  const upcoming = start
+    ? await db.appointment.findMany({
+        where: {
+          businessId: b.id,
+          clientId,
+          status: "CONFIRMED",
+          loyaltyRewardId: null,
+          loyaltyStamp: { is: null },
+          date: { gte: start > now.date ? start : now.date },
+          ...(b.loyaltyServiceIds.length ? { serviceId: { in: b.loyaltyServiceIds } } : {}),
+        },
+        select: { date: true, endMinutes: true },
+        take: 20,
+      })
+    : [];
+  const pendingDays = new Set(upcoming.filter((a) => !(a.date === now.date && a.endMinutes <= now.minutes)).map((a) => a.date));
+  const count = Math.min(stamps.length, b.loyaltyGoal);
   return {
     goal: b.loyaltyGoal,
-    count: Math.min(stamps.length, b.loyaltyGoal),
+    count,
+    pending: Math.min(pendingDays.size, b.loyaltyGoal - count),
     next: rewardLabel(b.loyaltyRewardType, b.loyaltyRewardValue, rewardService?.name),
     rewards: rewards.map((r) => ({ id: r.id, label: r.label, expiresAt: r.expiresAt })),
     stampMonths: b.loyaltyStampMonths,
@@ -102,7 +123,7 @@ function notify(b: Biz, client: { name: string; phone: string }, appointmentId: 
  * Deixa o selo do atendimento certo depois de qualquer mudança (concluído, pago, cancelado, falta, reaberto).
  * Cancelado pelo cliente ou pelo profissional e falta não contam; 1 selo por dia por cliente.
  */
-export async function syncLoyaltyStamp(appointmentId: string) {
+export async function syncLoyaltyStamp(appointmentId: string, opts: { silent?: boolean } = {}) {
   const a = await db.appointment.findUnique({ where: { id: appointmentId }, include: { business: true, loyaltyStamp: true, client: true, service: true } });
   if (!a) return;
   // cancelado ou falta: o prêmio usado neste atendimento volta para o cliente
@@ -113,14 +134,14 @@ export async function syncLoyaltyStamp(appointmentId: string) {
     ]);
   }
   const b = a.business;
-  const today = nowInTimezone().date;
+  const { date: today, minutes } = nowInTimezone();
   if (a.loyaltyStamp) {
     // "REMOVED" = o dono tirou o selo deste atendimento: não volta sozinho
-    if (losesStamp(a, today)) await removeStamp(a.loyaltyStamp);
+    if (losesStamp(a, today, minutes)) await removeStamp(a.loyaltyStamp);
     return;
   }
   const cfg = { loyaltyEnabled: b.loyaltyEnabled, loyaltyServiceIds: b.loyaltyServiceIds, startDate: b.loyaltyStartedAt ? localDate(b.loyaltyStartedAt) : null };
-  if (!earnsStamp(a, cfg, today)) return;
+  if (!earnsStamp(a, cfg, today, minutes)) return;
   const sameDay = await db.loyaltyStamp.findFirst({ where: { businessId: b.id, clientId: a.clientId, date: a.date, source: "APPOINTMENT" } });
   if (sameDay) return;
   try {
@@ -130,7 +151,36 @@ export async function syncLoyaltyStamp(appointmentId: string) {
   }
   const res = await maybeIssueReward(b, a.clientId);
   const card = await loyaltyCard(b, a.clientId);
-  notify(b, a.client, a.id, res, card?.next ?? "o prêmio");
+  if (!opts.silent) notify(b, a.client, a.id, res, card?.next ?? "o prêmio");
+}
+
+/**
+ * Selo automático: atendimentos confirmados cujo horário já passou ganham o selo mesmo que o dono não marque
+ * "Concluído" (chamado pelo agendador a cada 15 minutos). Olha só os últimos 3 dias; o aviso no WhatsApp só sai
+ * para atendimentos que terminaram há pouco (sem mandar mensagem velha).
+ */
+export async function syncDueStamps(now = new Date()) {
+  const { date: today, minutes } = nowInTimezone(TIMEZONE, now);
+  const due = await db.appointment.findMany({
+    where: {
+      status: "CONFIRMED",
+      loyaltyRewardId: null,
+      loyaltyStamp: { is: null },
+      date: { gte: addDays(today, -3), lte: today },
+      business: { loyaltyEnabled: true },
+    },
+    select: { id: true, date: true, endMinutes: true },
+    orderBy: [{ date: "asc" }, { endMinutes: "asc" }],
+    take: 500,
+  });
+  let checked = 0;
+  for (const a of due) {
+    if (a.date === today && a.endMinutes > minutes) continue;
+    const endedAt = localToUtc(a.date, a.endMinutes).getTime();
+    await syncLoyaltyStamp(a.id, { silent: now.getTime() - endedAt > 12 * 3_600_000 });
+    checked++;
+  }
+  return checked;
 }
 
 // ---------- Ações do dono (ficha do cliente) ----------

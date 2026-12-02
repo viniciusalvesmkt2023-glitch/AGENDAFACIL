@@ -9,7 +9,12 @@ describe("cartão fidelidade", () => {
     expect(earnsStamp(base, cfg, "2026-11-27")).toBe(true);
     expect(earnsStamp({ ...base, status: "CONFIRMED", paymentStatus: "PAID" }, cfg, "2026-11-27")).toBe(true);
     expect(earnsStamp({ ...base, status: "CONFIRMED", paymentStatus: "PAID", date: "2026-12-05" }, cfg, "2026-11-27")).toBe(false); // pago antes de acontecer
-    expect(earnsStamp({ ...base, status: "CONFIRMED" }, cfg, "2026-11-27")).toBe(false);
+    // confirmado: ganha sozinho depois do horário (o barbeiro não precisa marcar "Concluído")
+    expect(earnsStamp({ ...base, status: "CONFIRMED" }, cfg, "2026-11-27")).toBe(true);
+    expect(earnsStamp({ ...base, status: "CONFIRMED", date: "2026-11-27", endMinutes: 600 }, cfg, "2026-11-27", 599)).toBe(false);
+    expect(earnsStamp({ ...base, status: "CONFIRMED", date: "2026-11-27", endMinutes: 600 }, cfg, "2026-11-27", 600)).toBe(true);
+    expect(earnsStamp({ ...base, status: "CONFIRMED", date: "2026-11-28" }, cfg, "2026-11-27", 900)).toBe(false);
+    expect(earnsStamp({ ...base, status: "SCHEDULED" }, cfg, "2026-11-27")).toBe(false); // "a confirmar" não conta
     expect(earnsStamp({ ...base, status: "CANCELED", paymentStatus: "PAID" }, cfg, "2026-11-27")).toBe(false);
     expect(earnsStamp({ ...base, status: "NO_SHOW" }, cfg, "2026-11-27")).toBe(false);
     expect(earnsStamp({ ...base, loyaltyRewardId: "r1" }, cfg, "2026-11-27")).toBe(false);
@@ -19,7 +24,8 @@ describe("cartão fidelidade", () => {
   });
   it("quem perde selo", () => {
     expect(losesStamp({ ...base, status: "CANCELED" }, "2026-11-27")).toBe(true);
-    expect(losesStamp({ ...base, status: "CONFIRMED" }, "2026-11-27")).toBe(true); // reabriu
+    expect(losesStamp({ ...base, status: "CONFIRMED" }, "2026-11-27")).toBe(false); // confirmado e o horário já passou
+    expect(losesStamp({ ...base, status: "CONFIRMED", date: "2026-11-28" }, "2026-11-27", 900)).toBe(true); // remarcou para o futuro
     expect(losesStamp({ ...base, status: "CONFIRMED", paymentStatus: "PAID" }, "2026-11-27")).toBe(false);
     expect(losesStamp(base, "2026-11-27")).toBe(false);
   });

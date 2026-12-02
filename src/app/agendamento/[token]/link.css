@@ -76,6 +76,10 @@
 .lk-st i.on { border: 0; background: #fff; color: var(--b); box-shadow: 0 6px 14px rgba(0,0,0,.18); animation: lk-stamp .45s cubic-bezier(.2,1.6,.4,1) both; }
 @keyframes lk-stamp { from { transform: scale(.3) rotate(-25deg); opacity: 0; } }
 .lk-st i.gift { border: 2px solid #fff; background: rgba(255,255,255,.15); font-size: 21px; animation: lk-gift 1.6s ease-in-out infinite; }
+/* selo "a caminho": tracejado e piscando de leve até o atendimento acontecer */
+.lk-st i.soon { border: 2px dashed #fff; background: rgba(255,255,255,.2); color: #fff; font-size: 14px; animation: lk-soon 1.8s ease-in-out infinite; }
+@keyframes lk-soon { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .lk-st i.soon { animation: none; } }
 @keyframes lk-gift { 0%, 100% { transform: scale(1) rotate(0); box-shadow: 0 0 0 0 rgba(255,255,255,.6); } 50% { transform: scale(1.1) rotate(-8deg); box-shadow: 0 0 0 8px rgba(255,255,255,0); } }
 .lk-bar { margin-top: 14px; height: 8px; border-radius: 99px; background: rgba(255,255,255,.25); overflow: hidden; } .lk-bar i { display: block; height: 100%; border-radius: 99px; background: #fff; }
 .lk-lf { margin: 10px 0 0; font-size: 13px; color: rgba(255,255,255,.92); font-weight: 600; }
