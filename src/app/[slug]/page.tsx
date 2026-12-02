@@ -6,6 +6,7 @@ import { whatsappLink } from "@/lib/format";
 import { directionsUrl } from "@/lib/links";
 import { PublicFooter, PublicFrame, PublicHero } from "@/components/public/frame";
 import { hm, openStatus } from "@/lib/open-status";
+import { WalkInGate } from "./walkin-gate";
 import { loadClosedDates } from "@/lib/closed-dates";
 import { appUrl } from "@/lib/brand";
 import { BookingWizard } from "./booking-wizard";
@@ -104,30 +105,37 @@ export default async function PublicBookingPage({ params }: Props) {
           <p className="hb-empty" style={{ marginTop: 0 }}>Este estabelecimento ainda não disponibilizou serviços para agendamento online.</p>
         </div>
       ) : (
-        <BookingWizard
-          slug={business.slug}
-          today={today}
-          maxAdvanceDays={business.maxAdvanceDays}
-          walkIn={walkIn.map(({ weekday, from, until }) => ({ weekday, from, until }))}
-          services={business.services.map((s) => ({
-            id: s.id,
-            name: s.name,
-            description: s.description,
-            durationMinutes: s.durationMinutes,
-            priceCents: s.priceCents,
-            imageUrl: s.imageId ? `/i/${s.imageId}` : null,
-          }))}
-          professionals={business.professionals.map((p) => ({
-            id: p.id,
-            name: p.name,
-            imageUrl: p.imageId ? `/i/${p.imageId}` : null,
-            serviceIds: p.services.map((s) => s.serviceId),
-            openWeekdays: openWeekdays(p, business.workingHours),
-            closedDates: closedDatesFor(p.id),
-          }))}
-        />
+        <WalkInMaybe gate={!!walkInToday}>
+          <BookingWizard
+            slug={business.slug}
+            today={today}
+            maxAdvanceDays={business.maxAdvanceDays}
+            walkIn={walkIn.map(({ weekday, from, until }) => ({ weekday, from, until }))}
+            services={business.services.map((s) => ({
+              id: s.id,
+              name: s.name,
+              description: s.description,
+              durationMinutes: s.durationMinutes,
+              priceCents: s.priceCents,
+              imageUrl: s.imageId ? `/i/${s.imageId}` : null,
+            }))}
+            professionals={business.professionals.map((p) => ({
+              id: p.id,
+              name: p.name,
+              imageUrl: p.imageId ? `/i/${p.imageId}` : null,
+              serviceIds: p.services.map((s) => s.serviceId),
+              openWeekdays: openWeekdays(p, business.workingHours),
+              closedDates: closedDatesFor(p.id),
+            }))}
+          />
+        </WalkInMaybe>
       )}
       <PublicFooter />
     </PublicFrame>
   );
+}
+
+/** No dia por ordem de chegada as etapas ficam atrás do botão "Quero agendar para outro dia". */
+function WalkInMaybe({ gate, children }: { gate: boolean; children: React.ReactNode }) {
+  return gate ? <WalkInGate>{children}</WalkInGate> : <>{children}</>;
 }

@@ -75,6 +75,14 @@
 
 /* Dia por ordem de chegada: aviso no topo e marca nos dias */
 .hb-walkin { margin: 18px auto 0; max-width: 34rem; padding: 16px; border-radius: 22px; display: flex; gap: 12px; align-items: flex-start; text-align: left; }
+/* botão vermelho pulsando: agendar para outro dia (no dia de ordem de chegada) */
+.hb-walkgate { margin: 16px auto 4px; max-width: 34rem; text-align: center; }
+.hb-walkbtn { height: 50px; padding: 0 22px; border: 0; border-radius: 999px; cursor: pointer; color: #fff; font-size: 15px; font-weight: 800;
+  background: linear-gradient(135deg, #f87171, #dc2626 55%, #b91c1c); box-shadow: 0 10px 26px rgba(220, 38, 38, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  animation: hb-walkpulse 1.8s ease-out infinite; }
+.hb-walkbtn:active { transform: scale(0.98); }
+@keyframes hb-walkpulse { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55), 0 10px 26px rgba(220, 38, 38, 0.35); } 70% { box-shadow: 0 0 0 16px rgba(239, 68, 68, 0), 0 10px 26px rgba(220, 38, 38, 0.35); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0), 0 10px 26px rgba(220, 38, 38, 0.35); } }
+@media (prefers-reduced-motion: reduce) { .hb-walkbtn { animation: none; } }
 .hb-walkin-ic { flex: none; width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; font-size: 20px; background: linear-gradient(135deg, #fbbf24, #ea580c); }
 .hb-walkin b { display: block; font-size: 15.5px; color: var(--fg); }
 .hb-walkin small { display: block; margin-top: 3px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
