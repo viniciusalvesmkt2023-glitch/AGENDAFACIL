@@ -582,6 +582,8 @@ model WaTemplate {
   // Versão aprovada em uso (continua valendo enquanto uma versão nova espera aprovação)
   liveName       String?
   liveBody       String?
+  // Quantos botões de link a versão aprovada tem (cada um recebe o seu código de rastreio no envio)
+  liveLinks      Int      @default(0)
   updatedAt      DateTime @updatedAt
 }
 
@@ -601,6 +603,7 @@ model FunnelSend {
   // PENDING (tentar de novo) | SENT | FAILED | SKIPPED
   status        String    @default("PENDING")
   token         String    @unique // usado no link do botão (/f/<token>) para contar cliques
+  appointmentId String? // passo do 1º agendamento: qual agendamento comemorar
   waId          String?   @unique
   sentAt        DateTime?
   deliveredAt   DateTime?

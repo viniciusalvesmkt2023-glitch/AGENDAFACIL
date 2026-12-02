@@ -13,7 +13,9 @@ import { PlanPicker } from "./plan-picker";
 import { cancelPixSubscription, openCardPortal } from "./actions";
 import "./assinatura.css";
 
-type Props = { searchParams: Promise<{ sucesso?: string; erro?: string; cancelado?: string }> };
+type Props = { searchParams: Promise<{ sucesso?: string; erro?: string; cancelado?: string; plano?: string }> };
+// Link do WhatsApp (dia 7: tocou num plano) já abre com o plano escolhido
+const PLAN_SLUG: Record<string, string> = { mensal: "MONTHLY", semestral: "SEMIANNUAL", anual: "ANNUAL" };
 
 const TZ = "America/Sao_Paulo";
 const dateFmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: TZ });
@@ -39,7 +41,7 @@ const INCLUDED = [
 
 export default async function SubscriptionPage({ searchParams }: Props) {
   const user = await requireUser();
-  const { sucesso, erro, cancelado } = await searchParams;
+  const { sucesso, erro, cancelado, plano } = await searchParams;
   const b = user.business;
   // Assinatura de cartão que não existe mais na Stripe (ex.: era do modo de teste) é limpa automaticamente
   if (b.paymentMethod === "CARD" && !(await ensureStripeSubscriptionExists(b))) redirect("/painel/assinatura");
@@ -54,7 +56,7 @@ export default async function SubscriptionPage({ searchParams }: Props) {
   const pendingPix = payments.find((p) => p.status === "PENDING" && p.method === "PIX");
   // Oferta do funil (WhatsApp, dia 15): 1º mês do plano mensal com desconto
   const promo = promoPriceFor(b, payments.some((p) => p.status === "PAID") || (await db.payment.count({ where: { businessId: b.id, status: "PAID" } })) > 0);
-  const promoUntil = promo && b.promoEndsAt ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone: TZ }).format(b.promoEndsAt) : null;
+  const promoUntil = promo && b.promoEndsAt ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone: TZ }).format(new Date(b.promoEndsAt.getTime() - 60_000)) : null; // vale até o fim do dia anterior à meia-noite guardada
 
   // Situação do cartão escuro
   const status =
@@ -228,7 +230,7 @@ export default async function SubscriptionPage({ searchParams }: Props) {
             defaultTaxId={b.taxId ?? ""}
             defaultPhone={b.billingPhone ?? b.phone ?? ""}
             currentPlanId={state.kind === "active" ? currentPlan?.id : null}
-            initialPlanId={promo ? "MONTHLY" : undefined}
+            initialPlanId={(plano && PLAN_SLUG[plano]) || (promo ? "MONTHLY" : undefined)}
             plans={PLAN_LIST.map((p) => {
               const save = PLANS.MONTHLY.priceCents * p.months - p.priceCents;
               if (promo && p.id === "MONTHLY") {

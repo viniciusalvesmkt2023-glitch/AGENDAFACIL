@@ -4,14 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin";
 import { db } from "@/lib/db";
-import { FUNNEL_DAYS, validateBody } from "@/lib/funnel-rules";
+import { ALL_STEPS, TEMPLATES, validateBody } from "@/lib/funnel-rules";
 import { ensureFunnelSetup, saveTemplateBody, submitTemplate, syncTemplates } from "@/lib/funnel";
 import { subscribeCloudApp, waCloudConfigured } from "@/lib/wa-cloud";
 
 export async function toggleStep(formData: FormData) {
   await requireAdmin();
   const day = Number(formData.get("day"));
-  if (!FUNNEL_DAYS.includes(day as (typeof FUNNEL_DAYS)[number])) return;
+  if (!ALL_STEPS.includes(day as (typeof ALL_STEPS)[number])) return;
   const s = await db.funnelStep.findUnique({ where: { day } });
   await db.funnelStep.upsert({ where: { day }, create: { day, enabled: false }, update: { enabled: !(s?.enabled ?? true) } });
   revalidatePath("/admin/funil");
@@ -38,7 +38,8 @@ export async function submitAll() {
   await ensureFunnelSetup();
   // Garante que as respostas desse número cheguem no webhook do app
   await subscribeCloudApp().catch((e) => console.error("[funil] erro ao ligar o webhook", e));
-  const rows = await db.waTemplate.findMany({ where: { status: { in: ["DRAFT", "ERROR"] } } });
+  // Só os textos em uso (passos antigos que saíram do funil ficam de fora)
+  const rows = await db.waTemplate.findMany({ where: { status: { in: ["DRAFT", "ERROR"] }, key: { in: TEMPLATES.map((t) => t.key) } } });
   // De 2 em 2: rápido o bastante para o tempo da Vercel, sem mandar tudo de uma vez para a Meta
   const results: { error?: string }[] = [];
   for (let i = 0; i < rows.length; i += 2) {

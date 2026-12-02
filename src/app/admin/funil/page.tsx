@@ -6,7 +6,7 @@ import { formatMoney } from "@/lib/format";
 import { PLANS } from "@/lib/plans";
 import { ensureFunnelSetup } from "@/lib/funnel";
 import { waCloudConfigured } from "@/lib/wa-cloud";
-import { FUNNEL_DAYS, MARKETING_MSG_CENTS, PROMO_DAYS, PROMO_PRICE_CENTS, templatesForDay, TEMPLATES, VARS } from "@/lib/funnel-rules";
+import { ALL_STEPS, FIRST_BOOKING_DAY, MARKETING_MSG_CENTS, PROMO_PRICE_CENTS, stepLabel, templatesForDay, TEMPLATES, VARS } from "@/lib/funnel-rules";
 import { nowInTimezone, localToUtc } from "@/lib/time";
 import { WaBubble } from "../wa-bubble";
 import { refreshStatus, submitAll, toggleStep } from "./actions";
@@ -19,14 +19,18 @@ export const maxDuration = 60;
 type Props = { searchParams: Promise<{ ok?: string; erro?: string; n?: string }> };
 
 const DAY = 86_400_000;
-const DAY_COLOR: Record<number, string> = { 0: "ad-g-brand", 1: "ad-g-blue", 3: "ad-g-purple", 6: "ad-g-green", 8: "ad-g-teal", 15: "ad-g-amber", 30: "ad-g-gray" };
+const DAY_COLOR: Record<number, string> = {
+  0: "ad-g-brand", [FIRST_BOOKING_DAY]: "ad-g-green", 1: "ad-g-blue", 3: "ad-g-purple", 6: "ad-g-teal", 7: "ad-g-red", 9: "ad-g-amber", 16: "ad-g-amber", 30: "ad-g-gray",
+};
 const WHEN: Record<number, string> = {
   0: "Na hora do cadastro · todo mundo",
+  [FIRST_BOOKING_DAY]: "Na hora do 1º agendamento pelo link · uma vez só, durante o teste",
   1: "Dia seguinte · só quem não terminou a configuração",
-  3: "Dia 3 · texto muda se já teve agendamento",
-  6: "Véspera do fim do teste · principal venda",
-  8: "Dia seguinte ao fim do teste · quem não assinou",
-  15: "Uma semana depois · quem não assinou",
+  3: "Dia 3 · números reais: 3 textos conforme os agendamentos",
+  6: "Véspera do fim do teste · mostra o resultado do teste",
+  7: "Quando o teste termina · 3 botões com os planos",
+  9: "2 dias depois do fim do teste · oferta para quem não assinou",
+  16: "Último dia da oferta · só se a oferta foi enviada",
   30: "Última mensagem · quem não assinou",
 };
 const STATUS: Record<string, [string, string]> = {
@@ -95,7 +99,8 @@ export default async function FunnelPage({ searchParams }: Props) {
   };
   const totalWins = Object.values(wins).reduce((a, b) => a + b, 0);
   const maxWin = Math.max(1, ...Object.values(wins));
-  const pending = templates.filter((t) => t.status === "DRAFT" || t.status === "ERROR").length;
+  const inUse = new Set(TEMPLATES.map((t) => t.key));
+  const pending = templates.filter((t) => inUse.has(t.key) && (t.status === "DRAFT" || t.status === "ERROR")).length;
   // Motivo que a Meta deu (aparece no topo, para não ficar escondido dentro de cada mensagem)
   const errorReason = templates.find((t) => t.status === "ERROR" && t.rejectedReason)?.rejectedReason;
 
@@ -157,19 +162,19 @@ export default async function FunnelPage({ searchParams }: Props) {
 
       <div className="wc-fgrid">
         <div className="ad-card">
-          {FUNNEL_DAYS.map((day) => {
+          {ALL_STEPS.map((day) => {
             const on = enabled.get(day) ?? true;
             const s = stat(day);
             const defs = templatesForDay(day);
             return (
               <div className={`wc-step ${on ? "" : "off"}`} key={day} data-testid={`step-${day}`}>
-                <div className={`wc-dayb ${DAY_COLOR[day]}`}><small>Dia</small><b>{day}</b></div>
+                <div className={`wc-dayb ${DAY_COLOR[day]}`}>{day === FIRST_BOOKING_DAY ? <><small>Na</small><b>⚡</b></> : <><small>Dia</small><b>{day}</b></>}</div>
                 <div className="wc-sc">
                   <div className="wc-sh">
                     <span className="wc-t"><b>{defs[0].label}</b><small>{WHEN[day]}</small></span>
                     <form action={toggleStep}>
                       <input type="hidden" name="day" value={day} />
-                      <button className="wc-sw" role="switch" aria-checked={on} aria-label={`${on ? "Desligar" : "Ligar"} a mensagem do dia ${day}`} />
+                      <button className="wc-sw" role="switch" aria-checked={on} aria-label={`${on ? "Desligar" : "Ligar"} a mensagem: ${stepLabel(day)}`} />
                     </form>
                   </div>
                   <div className="wc-stats">
@@ -178,10 +183,10 @@ export default async function FunnelPage({ searchParams }: Props) {
                     <div><span>Clicaram</span><b>{s.clicked}</b></div>
                     <div className="win"><span>Assinaram</span><b>{s.won}</b></div>
                   </div>
-                  {day === 15 && (
+                  {day === 9 && (
                     <div className="wc-offer">
                       <b>{formatMoney(PROMO_PRICE_CENTS)}</b>
-                      <span>no primeiro mês para quem recebe esta mensagem. Depois segue {formatMoney(PLANS.MONTHLY.priceCents)} por mês. Vale {PROMO_DAYS} dias.</span>
+                      <span>no primeiro mês para quem recebe esta mensagem. Depois segue {formatMoney(PLANS.MONTHLY.priceCents)} por mês. Vale até o fim do dia 16.</span>
                     </div>
                   )}
                   {defs.map((def) => {
@@ -199,7 +204,7 @@ export default async function FunnelPage({ searchParams }: Props) {
                         {t.rejectedReason && <p className="wc-err">Motivo: {t.rejectedReason}</p>}
                         {usingOld && <p className="wc-ok" style={{ background: "rgba(59,130,246,.1)", color: "#1d4ed8" }}>Enquanto a versão nova está em análise, continua saindo a versão aprovada.</p>}
                         <div className="wc-prev wc-wall">
-                          <WaBubble body={t.body} from="HoraBoa" time="10:00" highlightVars buttons={[...(def.link ? [def.link.text] : []), ...def.quick]} />
+                          <WaBubble body={t.body} from="HoraBoa" time="10:00" highlightVars buttons={[...(def.link ? [def.link.text] : []), ...(def.link2 ? [def.link2.text] : []), ...def.quick]} />
                         </div>
                         <TemplateEditor templateKey={def.key} body={t.body} />
                       </details>
@@ -225,9 +230,9 @@ export default async function FunnelPage({ searchParams }: Props) {
           <div className="ad-card">
             <h3>Quem assinou depois de cada mensagem</h3>
             <div className="wc-bars">
-              {FUNNEL_DAYS.map((day) => (
+              {ALL_STEPS.map((day) => (
                 <div key={day}>
-                  <span>Dia {day} · {templatesForDay(day)[0].label}</span>
+                  <span>{stepLabel(day)} · {templatesForDay(day)[0].label}</span>
                   <b>{wins[day] ?? 0}</b>
                   <i><em style={{ width: `${((wins[day] ?? 0) / maxWin) * 100}%` }} /></i>
                 </div>

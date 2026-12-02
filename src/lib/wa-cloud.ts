@@ -82,10 +82,11 @@ export async function sendCloudText(to: string, body: string): Promise<string> {
   return r.messages?.[0]?.id ?? "";
 }
 
-export async function sendCloudTemplate(opts: { to: string; name: string; params: string[]; urlParam?: string }): Promise<string> {
+export async function sendCloudTemplate(opts: { to: string; name: string; params: string[]; urlParams?: string[] }): Promise<string> {
   const components: unknown[] = [];
   if (opts.params.length) components.push({ type: "body", parameters: opts.params.map((text) => ({ type: "text", text })) });
-  if (opts.urlParam) components.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: opts.urlParam }] });
+  // Botões de link com final variável (/f/{{1}}): um parâmetro por botão, na ordem
+  (opts.urlParams ?? []).forEach((text, i) => components.push({ type: "button", sub_type: "url", index: String(i), parameters: [{ type: "text", text }] }));
   const r = await call<SendResult>("POST", `/${process.env.WA_PHONE_NUMBER_ID}/messages`, {
     messaging_product: "whatsapp",
     to: opts.to,
@@ -176,6 +177,7 @@ export type TemplateSpec = {
   text: string; // com {{1}}, {{2}}...
   examples: string[];
   link?: { text: string; url: string; example: string }; // url termina em {{1}}
+  link2?: { text: string; url: string; example: string }; // segundo botão de link (a Meta aceita no máximo 2)
   quick: string[];
 };
 
@@ -185,6 +187,7 @@ export async function createCloudTemplate(t: TemplateSpec): Promise<{ id: string
   if (!waba) throw new WaCloudError("Falta o WA_WABA_ID (ID da conta do WhatsApp).");
   const buttons = [
     ...(t.link ? [{ type: "URL", text: t.link.text, url: t.link.url, example: [t.link.example] }] : []),
+    ...(t.link2 ? [{ type: "URL", text: t.link2.text, url: t.link2.url, example: [t.link2.example] }] : []),
     ...t.quick.map((text) => ({ type: "QUICK_REPLY", text })),
   ];
   const r = await call<{ id: string; status: string }>("POST", `/${waba}/message_templates`, {

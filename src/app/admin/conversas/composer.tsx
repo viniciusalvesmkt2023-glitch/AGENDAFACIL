@@ -211,7 +211,7 @@ function TemplateForm({ id, linked }: { id: string; linked: boolean }) {
       <div className="wc-compose">
         <select name="template" value={template} onChange={(e) => setTemplate(e.target.value)} aria-label="Mensagem pronta">
           <option value="retomar">Retomar conversa: “Vi sua mensagem e quero te ajudar”</option>
-          {linked && <option value="d15">Oferta: primeiro mês por R$ 9,90</option>}
+          {linked && <option value="d9">Oferta: primeiro mês por R$ 9,90</option>}
         </select>
         <button
           type="button"

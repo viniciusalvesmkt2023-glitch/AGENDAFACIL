@@ -35,7 +35,7 @@ export function LessonsBoard({ modules, watched: initialWatched }: { modules: Bo
   if (!all.length) return null;
 
   return (
-    <section className="ls" aria-label="Aulas do HoraBoa" data-testid="lessons">
+    <section className="ls" id="aulas" aria-label="Aulas do HoraBoa" data-testid="lessons">
       <div className="ls-hero">
         <div className="ls-hero-t">
           <span className="ls-pill"><GraduationCap /> Aulas do HoraBoa</span>

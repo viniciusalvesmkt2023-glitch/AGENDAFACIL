@@ -1,0 +1,15 @@
+-- Funil novo (foco no teste grátis): dias 0, 1º agendamento, 1, 3, 6, 7, 9, 16 e 30.
+-- Quantos botões de link a versão aprovada tem (as v1 aprovadas têm 1, menos a despedida e o retomar).
+ALTER TABLE "WaTemplate" ADD COLUMN "liveLinks" INTEGER NOT NULL DEFAULT 0;
+UPDATE "WaTemplate" SET "liveLinks" = 1 WHERE "liveName" IS NOT NULL AND "key" NOT IN ('d30', 'retomar');
+-- Passo do 1º agendamento: qual agendamento comemorar.
+ALTER TABLE "FunnelSend" ADD COLUMN "appointmentId" TEXT;
+-- Textos novos: versão nova (rascunho) de cada um. A v2 apagada na Meta não pode ser reusada, então vira v3;
+-- a versão aprovada (liveName) continua sendo enviada até a Meta aprovar a nova.
+UPDATE "WaTemplate" SET "body" = 'Oi, {nome}! Que bom ter a {negocio} na HoraBoa 🧡 Estamos aqui para te ajudar a deixar tudo pronto. Qualquer dúvida, é só responder esta mensagem.', "version" = "version" + 1, "name" = 'horaboa_' || "key" || '_v' || ("version" + 1), "status" = 'DRAFT', "metaId" = NULL, "rejectedReason" = NULL WHERE "key" = 'd0';
+UPDATE "WaTemplate" SET "body" = 'Oi, {nome}! Falta pouco para a agenda da {negocio} ficar pronta: {falta}. Se travou em alguma parte, me chama aqui 🙂', "version" = "version" + 1, "name" = 'horaboa_' || "key" || '_v' || ("version" + 1), "status" = 'DRAFT', "metaId" = NULL, "rejectedReason" = NULL WHERE "key" = 'd1';
+UPDATE "WaTemplate" SET "body" = 'Oi, {nome}! A {negocio} já recebeu {n} pelo link, parabéns pelo começo 👏 Dica: coloque o link na bio do Instagram, é onde os clientes mais clicam.', "version" = "version" + 1, "name" = 'horaboa_' || "key" || '_v' || ("version" + 1), "status" = 'DRAFT', "metaId" = NULL, "rejectedReason" = NULL WHERE "key" = 'd3_com';
+UPDATE "WaTemplate" SET "body" = 'Oi, {nome}! A agenda da {negocio} já está no ar 😊 Dica que funciona: coloque o link na bio do Instagram e no status do WhatsApp. É onde os clientes mais clicam.', "version" = "version" + 1, "name" = 'horaboa_' || "key" || '_v' || ("version" + 1), "status" = 'DRAFT', "metaId" = NULL, "rejectedReason" = NULL WHERE "key" = 'd3_sem';
+UPDATE "WaTemplate" SET "body" = 'Oi, {nome}! Seu teste termina amanhã. Em 6 dias a {negocio} recebeu {n}, somando {valor} na agenda 🎉 Para continuar, os planos começam em R$ 27,90 por mês.', "version" = "version" + 1, "name" = 'horaboa_' || "key" || '_v' || ("version" + 1), "status" = 'DRAFT', "metaId" = NULL, "rejectedReason" = NULL WHERE "key" = 'd6_com';
+UPDATE "WaTemplate" SET "body" = 'Oi, {nome}! Seu teste grátis termina amanhã. Se não deu tempo de testar a agenda da {negocio}, me responde aqui que eu te ajudo 🙂', "version" = "version" + 1, "name" = 'horaboa_' || "key" || '_v' || ("version" + 1), "status" = 'DRAFT', "metaId" = NULL, "rejectedReason" = NULL WHERE "key" = 'd6_sem';
+UPDATE "WaTemplate" SET "body" = 'Oi, {nome}! Essa é minha última mensagem, prometo 🙂 A conta da {negocio} continua guardada. Me conta: o que faltou para você continuar?', "version" = "version" + 1, "name" = 'horaboa_' || "key" || '_v' || ("version" + 1), "status" = 'DRAFT', "metaId" = NULL, "rejectedReason" = NULL WHERE "key" = 'd30';

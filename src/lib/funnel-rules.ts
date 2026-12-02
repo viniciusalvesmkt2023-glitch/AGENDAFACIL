@@ -1,12 +1,23 @@
 // Regras do funil de vendas pelo WhatsApp oficial da HoraBoa (funções puras, testadas).
-import { addDays, nowInTimezone, weekdayOf } from "./time";
+import { addDays, localToUtc, nowInTimezone, weekdayOf } from "./time";
+import { monthlyEquivalentCents, PLANS, type PlanId } from "./plans";
 
-export const FUNNEL_DAYS = [0, 1, 3, 6, 8, 15, 30] as const;
+/** Passos por data: 0, 1, 3 e 6 contam do cadastro; 7, 9, 16 e 30 contam do fim do teste (dia 7). */
+export const FUNNEL_DAYS = [0, 1, 3, 6, 7, 9, 16, 30] as const;
 export type FunnelDay = (typeof FUNNEL_DAYS)[number];
+/** Passo por acontecimento: sai na hora em que chega o 1º agendamento pelo link (guardado como "dia" 50). */
+export const FIRST_BOOKING_DAY = 50;
+export type StepDay = FunnelDay | typeof FIRST_BOOKING_DAY;
+export const ALL_STEPS: StepDay[] = [0, FIRST_BOOKING_DAY, 1, 3, 6, 7, 9, 16, 30];
+export const stepLabel = (day: number) => (day === FIRST_BOOKING_DAY ? "Na hora" : `Dia ${day}`);
 
-/** Preço da oferta do dia 15 (1º mês do plano mensal) e por quantos dias ela vale. */
+/** Oferta de volta (dia 9): 1º mês do plano mensal com desconto, até o fim do dia 16. */
 export const PROMO_PRICE_CENTS = 990;
 export const PROMO_DAYS = 7;
+/** Fim da oferta: meia-noite do dia seguinte ao dia 16 (fim do teste + 9 dias). */
+export function promoEndsFor(trialEndsAt: Date): Date {
+  return localToUtc(addDays(localDate(trialEndsAt), 10), 0);
+}
 /** Preço aproximado de uma mensagem de marketing no Brasil (para o custo no painel). */
 export const MARKETING_MSG_CENTS = 32;
 
@@ -17,6 +28,10 @@ export const VARS = {
   n: 'agendamentos recebidos (ex.: "4 agendamentos")',
   falta: 'o que falta configurar (ex.: "cadastrar seus serviços")',
   data: "até quando vale a oferta (ex.: 08/12)",
+  clientes: 'clientes diferentes que agendaram (ex.: "4 clientes")',
+  valor: 'soma dos agendamentos (ex.: "R$ 230,00")',
+  cliente: "primeiro nome de quem agendou",
+  quando: 'dia e hora do agendamento (ex.: "sábado às 10:00")',
 } as const;
 export type VarName = keyof typeof VARS;
 
@@ -25,21 +40,40 @@ export const LINK_TARGETS = {
   painel: "/painel",
   configurar: "/comecar",
   planos: "/painel/assinatura#planos",
+  aulas: "/painel/suporte#aulas",
 } as const;
 export type LinkTarget = keyof typeof LINK_TARGETS;
 
 export type TemplateDef = {
   key: string;
-  day: FunnelDay | null; // null = não faz parte do funil (ex.: retomar conversa)
+  day: StepDay | null; // null = não faz parte do funil (ex.: retomar conversa)
   label: string;
   variant?: string; // quando o passo tem 2 textos
   body: string;
   link?: { text: string; target: LinkTarget };
+  /** Segundo botão de link (a Meta aceita no máximo 2). */
+  link2?: { text: string; target: LinkTarget };
   quick: string[];
   example: Record<string, string>;
 };
 
-const EX = { nome: "Rafael", negocio: "Barbearia do Rafa", n: "4 agendamentos", falta: "cadastrar seus serviços", data: "08/12" };
+const EX = {
+  nome: "Rafael", negocio: "Barbearia do Rafa", n: "4 agendamentos", falta: "cadastrar seus serviços", data: "08/12",
+  clientes: "3 clientes", valor: "R$ 180,00", cliente: "Carlos", quando: "sábado às 10:00",
+};
+
+/** Botões do dia 7: ao tocar, a HoraBoa responde na hora com o link do plano escolhido. */
+const money = (c: number) => `R$ ${(c / 100).toFixed(2).replace(".", ",")}`;
+export const PLAN_BUTTONS: { text: string; plan: PlanId; slug: string }[] = [
+  { text: `Mensal · ${money(PLANS.MONTHLY.priceCents)}`, plan: "MONTHLY", slug: "mensal" },
+  { text: `Semestral · ${money(monthlyEquivalentCents(PLANS.SEMIANNUAL))}/mês`, plan: "SEMIANNUAL", slug: "semestral" },
+  { text: `Anual · ${money(monthlyEquivalentCents(PLANS.ANNUAL))}/mês`, plan: "ANNUAL", slug: "anual" },
+];
+/** Qual plano a pessoa escolheu tocando no botão (ou null). */
+export function planFromButton(text: string): (typeof PLAN_BUTTONS)[number] | null {
+  const t = text.trim().toLowerCase();
+  return PLAN_BUTTONS.find((p) => p.text.toLowerCase() === t) ?? null;
+}
 
 // Botão das primeiras versões aprovadas (não vai mais nas mensagens novas, para ninguém sair por um toque sem querer).
 // Continua valendo: quem tocar nele numa mensagem antiga, ou escrever "parar", sai do funil.
@@ -47,36 +81,48 @@ export const STOP_BUTTON = "Parar mensagens";
 
 export const TEMPLATES: TemplateDef[] = [
   {
-    key: "d0", day: 0, label: "Boas-vindas", link: { text: "Abrir meu painel", target: "painel" }, quick: [], example: EX,
-    body: "Oi, {nome}! Seu teste grátis de 7 dias na HoraBoa já começou 👋 Deixe o link da {negocio} pronto em 5 minutinhos. Qualquer dúvida, é só responder aqui.",
+    key: "d0", day: 0, label: "Boas-vindas", link: { text: "Abrir meu painel", target: "painel" }, link2: { text: "Ver as aulas", target: "aulas" }, quick: [], example: EX,
+    body: "Oi, {nome}! Que bom ter a {negocio} na HoraBoa 🧡 Estamos aqui para te ajudar a deixar tudo pronto. Qualquer dúvida, é só responder esta mensagem.",
+  },
+  {
+    key: "primeiro", day: FIRST_BOOKING_DAY, label: "Primeiro agendamento", link: { text: "Ver na agenda", target: "painel" }, quick: [], example: EX,
+    body: "Oi, {nome}! A {negocio} acabou de receber o primeiro agendamento pelo link: {cliente}, {quando} 🎉 É assim que vai ser daqui pra frente!",
   },
   {
     key: "d1", day: 1, label: "Ajuda na configuração", link: { text: "Continuar configuração", target: "configurar" }, quick: ["Quero ajuda"], example: EX,
     body: "Oi, {nome}! Falta pouco para a agenda da {negocio} ficar pronta: {falta}. Se travou em alguma parte, me chama aqui 🙂",
   },
   {
-    key: "d3_com", day: 3, label: "Como está sendo?", variant: "Já teve agendamento", link: { text: "Abrir meu painel", target: "painel" }, quick: [], example: EX,
-    body: "Oi, {nome}! A {negocio} já recebeu {n} pelo link 🎉 Dica: coloque o link na bio do Instagram, é onde os clientes mais clicam.",
+    key: "d3_bom", day: 3, label: "Como está sendo?", variant: "3 ou mais agendamentos", link: { text: "Abrir meu painel", target: "painel" }, quick: [], example: EX,
+    body: "Oi, {nome}! Olha só: em 3 dias a {negocio} recebeu {n} de {clientes}, somando {valor} na agenda 🎉 Parabéns, e isso é só o começo!",
   },
   {
-    key: "d3_sem", day: 3, label: "Como está sendo?", variant: "Ainda sem agendamento", link: { text: "Abrir meu painel", target: "painel" }, quick: [], example: EX,
-    body: "Oi, {nome}! A agenda da {negocio} já está no ar 😊 Mande o link para quem te pede horário no WhatsApp. No painel tem uma mensagem pronta para copiar.",
+    key: "d3_com", day: 3, label: "Como está sendo?", variant: "1 ou 2 agendamentos", link: { text: "Abrir meu painel", target: "painel" }, quick: [], example: EX,
+    body: "Oi, {nome}! A {negocio} já recebeu {n} pelo link, parabéns pelo começo 👏 Dica: coloque o link na bio do Instagram, é onde os clientes mais clicam.",
+  },
+  {
+    key: "d3_sem", day: 3, label: "Como está sendo?", variant: "Nenhum agendamento", link: { text: "Abrir meu painel", target: "painel" }, link2: { text: "Ver as aulas", target: "aulas" }, quick: [], example: EX,
+    body: "Oi, {nome}! A agenda da {negocio} já está no ar 😊 Dica que funciona: coloque o link na bio do Instagram e no status do WhatsApp. É onde os clientes mais clicam.",
   },
   {
     key: "d6_com", day: 6, label: "Teste termina amanhã", variant: "Já teve agendamento", link: { text: "Ver planos", target: "planos" }, quick: ["Tenho uma dúvida"], example: EX,
-    body: "Oi, {nome}! Seu teste termina amanhã e a {negocio} já recebeu {n}. Para continuar, os planos começam em R$ 27,90 por mês no anual.",
+    body: "Oi, {nome}! Seu teste termina amanhã. Em 6 dias a {negocio} recebeu {n}, somando {valor} na agenda 🎉 Para continuar, os planos começam em R$ 27,90 por mês.",
   },
   {
     key: "d6_sem", day: 6, label: "Teste termina amanhã", variant: "Ainda sem agendamento", link: { text: "Ver planos", target: "planos" }, quick: ["Tenho uma dúvida"], example: EX,
     body: "Oi, {nome}! Seu teste grátis termina amanhã. Se não deu tempo de testar a agenda da {negocio}, me responde aqui que eu te ajudo 🙂",
   },
   {
-    key: "d8", day: 8, label: "O teste terminou", link: { text: "Reativar minha agenda", target: "planos" }, quick: [], example: EX,
-    body: "Oi, {nome}! O teste da {negocio} terminou, mas seus serviços e clientes continuam guardados. Escolha um plano e seu link volta na hora.",
+    key: "d7", day: 7, label: "O teste terminou", quick: PLAN_BUTTONS.map((p) => p.text), example: EX,
+    body: "Oi, {nome}! Seu teste grátis terminou. Para a agenda da {negocio} continuar recebendo agendamentos, é só escolher seu plano 👇",
   },
   {
-    key: "d15", day: 15, label: "Lembrete + oferta", link: { text: "Quero voltar", target: "planos" }, quick: [], example: EX,
-    body: "Oi, {nome}! Preparei uma condição para a {negocio} voltar: o primeiro mês por R$ 9,90, válida até {data}. É só tocar no botão abaixo 💈",
+    key: "d9", day: 9, label: "Oferta de volta", link: { text: "Quero voltar", target: "planos" }, quick: [], example: EX,
+    body: "Oi, {nome}! Os dados da {negocio} continuam guardados. Para você voltar, preparei o primeiro mês por R$ 9,90, válido até {data} 💈",
+  },
+  {
+    key: "d16", day: 16, label: "Último dia da oferta", link: { text: "Quero aproveitar", target: "planos" }, quick: [], example: EX,
+    body: "Oi, {nome}! Hoje é o último dia do primeiro mês por R$ 9,90 para a {negocio} voltar 💈 Amanhã volta ao preço normal. Quer aproveitar?",
   },
   {
     key: "d30", day: 30, label: "Despedida", quick: ["O preço", "Faltou alguma função", "Não tive tempo"], example: EX,
@@ -87,6 +133,11 @@ export const TEMPLATES: TemplateDef[] = [
     body: "Oi, {nome}! Aqui é da HoraBoa. Vi sua mensagem e quero te ajudar.\nPode me responder por aqui quando puder 🙂",
   },
 ];
+
+/** Quantos botões de link o modelo tem (cada um recebe o seu código de rastreio). */
+export const linkCount = (def: TemplateDef) => (def.link ? 1 : 0) + (def.link2 ? 1 : 0);
+/** Texto do dia 3 conforme os agendamentos recebidos. */
+export const day3Key = (n: number) => (n >= 3 ? "d3_bom" : n >= 1 ? "d3_com" : "d3_sem");
 
 export const templateDef = (key: string) => TEMPLATES.find((t) => t.key === key);
 export const templatesForDay = (day: number) => TEMPLATES.filter((t) => t.day === day);
@@ -160,8 +211,9 @@ export function dueDate(day: FunnelDay, createdAt: Date, trialEndsAt: Date): str
     case 1: return addDays(start, 1);
     case 3: return addDays(start, 3);
     case 6: return addDays(end, -1);
-    case 8: return addDays(end, 1);
-    case 15: return addDays(end, 8);
+    case 7: return end;
+    case 9: return addDays(end, 2);
+    case 16: return addDays(end, 9);
     case 30: return addDays(end, 23);
   }
 }
@@ -197,15 +249,21 @@ export function decideFunnel(c: FunnelCtx): FunnelDecision {
   const byDay = new Map(c.sends.map((s) => [s.day, s]));
   const open = FUNNEL_DAYS.filter((d) => {
     const s = byDay.get(d);
-    if (!s) return dueDate(d, c.createdAt, c.trialEndsAt) <= today;
-    return s.status === "PENDING" && dueDate(d, c.createdAt, c.trialEndsAt) <= today;
+    if (s && s.status !== "PENDING") return false;
+    // "O teste terminou" só depois que o teste terminou de verdade (na hora do cadastro, 7 dias depois)
+    if (d === 7 && c.now < c.trialEndsAt) return false;
+    return dueDate(d, c.createdAt, c.trialEndsAt) <= today;
   });
   if (!open.length) return { send: null, skip: [] };
 
   const latest = open[open.length - 1];
   const skip: FunnelDay[] = open.slice(0, -1).filter((d) => !byDay.has(d) || byDay.get(d)!.status === "PENDING");
   const latestDue = dueDate(latest, c.createdAt, c.trialEndsAt);
-  const notWanted = !c.enabledDays.includes(latest) || (latest === 1 && c.onboarded);
+  const notWanted =
+    !c.enabledDays.includes(latest) ||
+    (latest === 1 && c.onboarded) ||
+    // "Último dia da oferta": só se a oferta (dia 9) foi enviada, e só no próprio dia
+    (latest === 16 && (byDay.get(9)?.status !== "SENT" || latestDue < today));
   if (notWanted || latestDue < addDays(today, -STALE_DAYS)) return { send: null, skip: [...skip, latest], reason: "pulado" };
 
   const pending = byDay.get(latest);

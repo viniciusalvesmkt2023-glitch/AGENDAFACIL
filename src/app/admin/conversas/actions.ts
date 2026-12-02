@@ -55,7 +55,7 @@ export async function sendQuickFileAction(formData: FormData): Promise<SendState
 export async function sendTemplateAction(formData: FormData): Promise<SendState> {
   await requireAdmin();
   const template = String(formData.get("template") ?? "");
-  if (template !== "retomar" && template !== "d15") return { ok: false, message: "Escolha a mensagem pronta." };
+  if (template !== "retomar" && template !== "d9") return { ok: false, message: "Escolha a mensagem pronta." };
   return done(await replyTemplate(String(formData.get("id") ?? ""), template));
 }
 

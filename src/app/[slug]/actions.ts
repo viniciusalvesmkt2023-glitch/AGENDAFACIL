@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { sendAppointmentMessage } from "@/lib/notifications";
+import { checkFirstBooking } from "@/lib/funnel";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { BookingError, createAppointment } from "@/lib/booking";
@@ -52,6 +53,8 @@ export async function bookOnline(_: BookingState, formData: FormData): Promise<B
     token = appointment.cancelToken;
     // Confirmação no WhatsApp enviada em segundo plano, sem atrasar a resposta ao cliente
     after(() => sendAppointmentMessage(appointment.id, "CONFIRMATION"));
+    // Funil da HoraBoa: comemora com o dono o 1º agendamento pelo link (durante o teste)
+    after(() => checkFirstBooking(business.id).catch((e) => console.error("[funil] 1º agendamento", e)));
   } catch (e) {
     if (e instanceof BookingError) return fail(e.message);
     throw e;

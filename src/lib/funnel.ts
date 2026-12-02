@@ -5,22 +5,29 @@ import { appUrl } from "./brand";
 import { generateToken } from "./tokens";
 import { addDays, localToUtc, nowInTimezone } from "./time";
 import {
+  ALL_STEPS,
   appointmentsLabel,
   canonicalPhone,
+  day3Key,
   decideFunnel,
   fillBody,
-  FUNNEL_DAYS,
+  FIRST_BOOKING_DAY,
   inSendWindow,
   isStopReply,
-  PROMO_DAYS,
+  linkCount,
+  planFromButton,
   PROMO_PRICE_CENTS,
+  promoEndsFor,
   TEMPLATES,
   templateDef,
   toMetaBody,
-  type FunnelDay,
+  type StepDay,
   type TemplateDef,
   type VarName,
 } from "./funnel-rules";
+import { formatMoney } from "./format";
+import { PLANS } from "./plans";
+import { minutesToTime } from "./time";
 import {
   createCloudTemplate,
   listCloudTemplates,
@@ -31,7 +38,8 @@ import {
   WaCloudError,
 } from "./wa-cloud";
 
-// Funil de vendas pelo WhatsApp oficial da HoraBoa: quem cria conta recebe mensagens nos dias 0, 1, 3, 6, 8, 15 e 30.
+// Funil de vendas pelo WhatsApp oficial da HoraBoa: quem cria conta recebe mensagens nos dias 0, 1, 3, 6, 7, 9, 16 e 30,
+// e uma mensagem na hora em que chega o primeiro agendamento pelo link.
 // As regras (quem recebe o quê e quando) ficam em funnel-rules.ts.
 
 const DAY = 86_400_000;
@@ -49,7 +57,7 @@ export async function ensureFunnelSetup() {
     await db.waTemplate.createMany({ data: missing.map((t) => ({ key: t.key, name: `horaboa_${t.key}_v1`, body: t.body })), skipDuplicates: true });
   }
   const haveDays = new Set(steps.map((s) => s.day));
-  const missingDays = FUNNEL_DAYS.filter((d) => !haveDays.has(d));
+  const missingDays = ALL_STEPS.filter((d) => !haveDays.has(d));
   if (missingDays.length) await db.funnelStep.createMany({ data: missingDays.map((day) => ({ day })), skipDuplicates: true });
 }
 
@@ -60,6 +68,7 @@ function templateSpec(def: TemplateDef, row: { name: string; body: string }) {
     text,
     examples: vars.map((v) => def.example[v] ?? "exemplo"),
     link: def.link ? { text: def.link.text, url: `${appUrl()}/f/{{1}}`, example: `${appUrl()}/f/exemplo123` } : undefined,
+    link2: def.link2 ? { text: def.link2.text, url: `${appUrl()}/f/{{1}}`, example: `${appUrl()}/f/exemplo123.2` } : undefined,
     quick: def.quick,
   };
 }
@@ -77,7 +86,7 @@ export async function submitTemplate(key: string): Promise<{ error?: string }> {
         metaId: r.id,
         status: r.status || "PENDING",
         rejectedReason: null,
-        ...(r.status === "APPROVED" ? { liveName: row.name, liveBody: row.body } : {}),
+        ...(r.status === "APPROVED" ? { liveName: row.name, liveBody: row.body, liveLinks: linkCount(def) } : {}),
       },
     });
     return {};
@@ -125,13 +134,15 @@ export async function syncTemplates() {
 async function applyTemplateStatus(name: string, status: string, reason?: string | null) {
   const row = await db.waTemplate.findUnique({ where: { name } });
   if (!row) return;
+  const def = templateDef(row.key);
   const st = status.toUpperCase();
   await db.waTemplate.update({
     where: { name },
     data: {
       status: st,
       rejectedReason: st === "REJECTED" && reason && reason !== "NONE" ? reason : null,
-      ...(st === "APPROVED" ? { liveName: row.name, liveBody: row.body } : {}),
+      // quantos botões de link a versão aprovada tem (cada um recebe o seu código no envio)
+      ...(st === "APPROVED" ? { liveName: row.name, liveBody: row.body, liveLinks: (def ? linkCount(def) : row.liveLinks) } : {}),
     },
   });
 }
@@ -213,22 +224,46 @@ export async function replyText(conversationId: string, text: string): Promise<{
 
 // ---------- Envio de um passo ----------
 
-/** Valores das variáveis para um dono. */
-async function valuesFor(userId: string, promoEndsAt?: Date | null) {
+const TZ = "America/Sao_Paulo";
+const ddmm = (d: Date) => new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone: TZ }).format(d);
+const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+/** "hoje às 15:00", "amanhã às 09:30", "sábado às 10:00" ou "12/12 às 10:00". */
+function whenLabel(date: string, startMinutes: number, now: Date) {
+  const today = nowInTimezone(undefined, now).date;
+  const time = minutesToTime(startMinutes);
+  if (date === today) return `hoje às ${time}`;
+  if (date === addDays(today, 1)) return `amanhã às ${time}`;
+  const [y, m, d] = date.split("-").map(Number);
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return date <= addDays(today, 6) ? `${WEEKDAYS[wd]} às ${time}` : `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")} às ${time}`;
+}
+
+/** Valores das variáveis para um dono (números reais da agenda: agendamentos pelo link que não foram cancelados). */
+async function valuesFor(userId: string, opts: { promoEndsAt?: Date | null; appointmentId?: string; now?: Date } = {}) {
   const user = await db.user.findUnique({ where: { id: userId }, include: { business: true } });
   if (!user) return null;
   const b = user.business;
-  const [appointments, services] = await Promise.all([
-    db.appointment.count({ where: { businessId: b.id, status: { not: "CANCELED" } } }),
+  const online = { businessId: b.id, source: "ONLINE", status: { not: "CANCELED" } };
+  const [appointments, sum, clients, services, appt] = await Promise.all([
+    db.appointment.count({ where: online }),
+    db.appointment.aggregate({ where: online, _sum: { priceCents: true } }),
+    db.appointment.findMany({ where: online, distinct: ["clientId"], select: { clientId: true } }),
     db.service.count({ where: { businessId: b.id } }),
+    opts.appointmentId ? db.appointment.findUnique({ where: { id: opts.appointmentId }, include: { client: { select: { name: true } } } }) : null,
   ]);
-  const ends = promoEndsAt ?? b.promoEndsAt;
+  const ends = opts.promoEndsAt ?? b.promoEndsAt;
   const values: Record<VarName, string> = {
     nome: user.name.trim().split(/\s+/)[0] || "tudo bem",
     negocio: b.name,
     n: appointmentsLabel(appointments),
     falta: services === 0 ? "cadastrar seus serviços" : "terminar os últimos passos da configuração",
-    data: ends ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }).format(ends) : "",
+    // a oferta vale até o fim do dia anterior à data guardada (meia-noite)
+    data: ends ? ddmm(new Date(ends.getTime() - 60_000)) : "",
+    clientes: `${clients.length} ${clients.length === 1 ? "cliente" : "clientes"}`,
+    valor: formatMoney(sum._sum.priceCents ?? 0),
+    cliente: appt?.client.name.trim().split(/\s+/)[0] || "um cliente",
+    quando: appt ? whenLabel(appt.date, appt.startMinutes, opts.now ?? new Date()) : "",
   };
   return { user, business: b, appointments, values };
 }
@@ -250,7 +285,9 @@ async function sendTemplateTo(
   const row = await db.waTemplate.findUnique({ where: { key } });
   if (!row?.liveName || !row.liveBody) throw new WaCloudError("Modelo ainda não aprovado pela Meta.");
   const { vars } = toMetaBody(row.liveBody);
-  const waId = await sendCloudTemplate({ to: phone, name: row.liveName, params: vars.map((v) => values[v] || "-"), urlParam: def.link ? opts.token : undefined });
+  // um código por botão de link da versão aprovada: o 1º leva ao destino do link, o 2º (".2") ao do segundo link
+  const urlParams = opts.token ? [opts.token, `${opts.token}.2`].slice(0, row.liveLinks) : [];
+  const waId = await sendCloudTemplate({ to: phone, name: row.liveName, params: vars.map((v) => values[v] || "-"), urlParams });
   const body = fillBody(row.liveBody, values);
   const conv = await conversationFor(phone);
   await recordOut(conv.id, {
@@ -258,19 +295,28 @@ async function sendTemplateTo(
     body,
     templateKey: key,
     funnelDay: opts.funnelDay,
-    buttons: [...(def.link ? [def.link.text] : []), ...def.quick],
+    buttons: [...(def.link ? [def.link.text] : []), ...(def.link2 ? [def.link2.text] : []), ...def.quick],
     waId,
   });
   return { waId, body };
 }
 
+/** Qual texto (modelo) vai em cada passo para este dono. */
+function keyFor(day: StepDay, appointments: number) {
+  if (day === FIRST_BOOKING_DAY) return "primeiro";
+  if (day === 3) return day3Key(appointments);
+  if (day === 6) return appointments > 0 ? "d6_com" : "d6_sem";
+  return `d${day}`;
+}
+
 /** Manda o passo `day` do funil para o dono. */
-export async function sendFunnelStep(userId: string, day: FunnelDay, now = new Date()): Promise<StepResult> {
+export async function sendFunnelStep(userId: string, day: StepDay, now = new Date(), opts: { appointmentId?: string } = {}): Promise<StepResult> {
   if (!waCloudConfigured()) return "WAITING";
-  const promoEndsAt = day === 15 ? new Date(now.getTime() + PROMO_DAYS * DAY) : null;
-  const ctx = await valuesFor(userId, promoEndsAt);
+  const owner = await db.user.findUnique({ where: { id: userId }, select: { business: { select: { trialEndsAt: true } } } });
+  const promoEndsAt = day === 9 && owner ? promoEndsFor(owner.business.trialEndsAt) : null;
+  const ctx = await valuesFor(userId, { promoEndsAt, appointmentId: opts.appointmentId, now });
   if (!ctx?.user.whatsapp || ctx.user.funnelOptOutAt) return "SKIPPED";
-  const key = day === 3 || day === 6 ? `d${day}_${ctx.appointments > 0 ? "com" : "sem"}` : `d${day}`;
+  const key = keyFor(day, ctx.appointments);
   const tpl = await db.waTemplate.findUnique({ where: { key }, select: { liveName: true } });
   // Modelo ainda não aprovado: espera (o passo continua valendo enquanto não ficar velho)
   if (!tpl?.liveName) return "WAITING";
@@ -288,7 +334,7 @@ export async function sendFunnelStep(userId: string, day: FunnelDay, now = new D
       where: { id: send.id },
       data: { status: "SENT", templateKey: key, waId: waId || null, sentAt: now, attempts: { increment: 1 }, nextAttemptAt: null, error: null },
     });
-    if (day === 15) {
+    if (day === 9 && promoEndsAt) {
       await db.business.update({ where: { id: ctx.business.id }, data: { promoPriceCents: PROMO_PRICE_CENTS, promoEndsAt } });
     }
     return "SENT";
@@ -306,7 +352,61 @@ export async function sendFunnelStep(userId: string, day: FunnelDay, now = new D
   }
 }
 
-async function skipSteps(userId: string, days: FunnelDay[]) {
+// ---------- Primeiro agendamento pelo link ----------
+
+/** Quanto tempo a mensagem do 1º agendamento pode esperar o horário educado antes de perder o sentido. */
+const FIRST_BOOKING_MAX_WAIT = 2 * DAY;
+
+/**
+ * Chamado depois de cada agendamento pelo link. Se for o 1º de um cliente de verdade (não o próprio dono testando)
+ * durante o teste, manda a comemoração na hora (ou no próximo horário educado).
+ */
+export async function checkFirstBooking(businessId: string, now = new Date()) {
+  if (!waCloudConfigured()) return;
+  const owner = await db.user.findFirst({
+    where: { businessId, role: "OWNER", whatsapp: { not: null }, funnelOptOutAt: null },
+    select: { id: true, whatsapp: true, business: { select: { phone: true, trialEndsAt: true, subscriptionStatus: true, currentPeriodEnd: true } } },
+  });
+  if (!owner?.whatsapp) return;
+  const b = owner.business;
+  if (b.subscriptionStatus === "ACTIVE" || b.subscriptionStatus === "PAST_DUE" || b.currentPeriodEnd || b.trialEndsAt <= now) return;
+  if (await db.funnelSend.findUnique({ where: { userId_day: { userId: owner.id, day: FIRST_BOOKING_DAY } } })) return;
+  const step = await db.funnelStep.findUnique({ where: { day: FIRST_BOOKING_DAY } });
+  if (step && !step.enabled) return;
+
+  // Não conta agendamento feito com o telefone do próprio dono (quando ele testa o link)
+  const own = new Set([canonicalPhone(owner.whatsapp), ...(b.phone ? [canonicalPhone(b.phone)] : [])]);
+  const appts = await db.appointment.findMany({
+    where: { businessId, source: "ONLINE", status: { not: "CANCELED" } },
+    orderBy: { createdAt: "asc" },
+    take: 20,
+    select: { id: true, client: { select: { phone: true } } },
+  });
+  const first = appts.find((a) => !own.has(canonicalPhone(a.client.phone)));
+  if (!first) return;
+  const send = await db.funnelSend
+    .create({ data: { userId: owner.id, day: FIRST_BOOKING_DAY, templateKey: "primeiro", token: generateToken(), appointmentId: first.id } })
+    .catch(() => null);
+  if (!send) return; // já registrado por outra execução
+  if (inSendWindow(now) || process.env.FUNNEL_ANY_HOUR === "1") await sendFunnelStep(owner.id, FIRST_BOOKING_DAY, now, { appointmentId: first.id });
+}
+
+/** Mensagens do 1º agendamento que ficaram esperando o horário educado. */
+async function sendPendingFirstBookings(now: Date, userIds: Set<string>) {
+  const pending = await db.funnelSend.findMany({ where: { day: FIRST_BOOKING_DAY, status: "PENDING", userId: { in: [...userIds] } } });
+  let sent = 0;
+  for (const p of pending) {
+    if (p.nextAttemptAt && p.nextAttemptAt > now) continue;
+    if (now.getTime() - p.createdAt.getTime() > FIRST_BOOKING_MAX_WAIT) {
+      await db.funnelSend.update({ where: { id: p.id }, data: { status: "SKIPPED" } });
+      continue;
+    }
+    if ((await sendFunnelStep(p.userId, FIRST_BOOKING_DAY, now, { appointmentId: p.appointmentId ?? undefined })) === "SENT") sent++;
+  }
+  return sent;
+}
+
+async function skipSteps(userId: string, days: StepDay[]) {
   for (const day of days) {
     await db.funnelSend.upsert({
       where: { userId_day: { userId, day } },
@@ -336,8 +436,13 @@ export async function runFunnel(now = new Date()) {
   });
 
   const results: Record<string, number> = { SENT: 0, FAILED: 0, PENDING: 0, WAITING: 0, SKIPPED: 0 };
+  // 1º agendamento que chegou de noite ou no domingo: sai agora (e o passo do dia fica para a próxima rodada)
+  const firstNow = await db.funnelSend.findMany({ where: { day: FIRST_BOOKING_DAY, status: "PENDING" }, select: { userId: true } });
+  const waitingFirst = new Set(firstNow.map((f) => f.userId));
+  if (waitingFirst.size) results.FIRST = await sendPendingFirstBookings(now, waitingFirst);
   let sentNow = 0;
   for (const u of users) {
+    if (waitingFirst.has(u.id)) continue;
     const b = u.business;
     const decision = decideFunnel({
       createdAt: b.createdAt,
@@ -493,6 +598,21 @@ async function handleInbound(m: WaInbound, profileName?: string) {
   }
   // Respondeu: o funil espera 2 dias para vocês conversarem
   await db.user.update({ where: { id: conv.userId }, data: { funnelPausedUntil: new Date(at.getTime() + PAUSE_DAYS * DAY) } });
+
+  // Tocou num plano (mensagem do dia 7): responde na hora com o link do plano escolhido
+  const plan = kind === "BUTTON" ? planFromButton(body) : null;
+  if (plan) {
+    const owner = await db.user.findUnique({ where: { id: conv.userId }, select: { name: true } });
+    const p = PLANS[plan.plan];
+    const price = p.months === 1 ? `${formatMoney(p.priceCents)} por mês` : `${formatMoney(Math.round(p.priceCents / p.months))} por mês, ${formatMoney(p.priceCents)} no total`;
+    const text = `Ótima escolha, ${owner?.name.trim().split(/\s+/)[0] ?? ""}! 🙌 Aqui está o link para assinar o plano ${p.name} (${price}): ${appUrl()}/painel/assinatura?plano=${plan.slug}#planos Dá para pagar no Pix ou no cartão.`;
+    try {
+      const waId = await sendCloudText(conv.phone, text);
+      await recordOut(conv.id, { kind: "TEXT", body: text, waId });
+    } catch (e) {
+      console.error("[funil] link do plano", e);
+    }
+  }
 }
 
 async function handleStatus(s: WaStatus) {
@@ -530,17 +650,20 @@ async function handleStatus(s: WaStatus) {
 
 // ---------- Mensagem pronta pelo chat (fora da janela de 24h) ----------
 
-export async function replyTemplate(conversationId: string, key: "retomar" | "d15"): Promise<{ error?: string }> {
+export async function replyTemplate(conversationId: string, key: "retomar" | "d9"): Promise<{ error?: string }> {
   const conv = await db.waConversation.findUnique({ where: { id: conversationId } });
   if (!conv) return { error: "Conversa não encontrada." };
-  const promoEndsAt = key === "d15" ? new Date(Date.now() + PROMO_DAYS * DAY) : null;
-  const ctx = conv.userId ? await valuesFor(conv.userId, promoEndsAt) : null;
-  const values: Record<VarName, string> = ctx?.values ?? { nome: conv.name?.split(" ")[0] || "tudo bem", negocio: "sua agenda", n: "", falta: "", data: "" };
-  if (key === "d15" && !ctx) return { error: "Esta conversa não está ligada a uma conta, então não dá para mandar a oferta." };
+  // Oferta mandada à mão: vale até o fim do 7º dia a partir de hoje
+  const promoEndsAt = key === "d9" ? localToUtc(addDays(nowInTimezone().date, 8), 0) : null;
+  const ctx = conv.userId ? await valuesFor(conv.userId, { promoEndsAt }) : null;
+  const values: Record<VarName, string> = ctx?.values ?? {
+    nome: conv.name?.split(" ")[0] || "tudo bem", negocio: "sua agenda", n: "", falta: "", data: "", clientes: "", valor: "", cliente: "", quando: "",
+  };
+  if (key === "d9" && !ctx) return { error: "Esta conversa não está ligada a uma conta, então não dá para mandar a oferta." };
   try {
     // envio manual: o botão leva direto para a página (sem contar clique de um passo do funil)
     await sendTemplateTo(conv.phone, key, values, { token: templateDef(key)?.link?.target });
-    if (key === "d15" && ctx) {
+    if (key === "d9" && ctx && promoEndsAt) {
       await db.business.update({ where: { id: ctx.business.id }, data: { promoPriceCents: PROMO_PRICE_CENTS, promoEndsAt } });
     }
     return {};
