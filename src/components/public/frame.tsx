@@ -36,13 +36,13 @@ export type PublicHeroProps = {
   tagline?: string | null;
   description?: string | null;
   logoUrl?: string | null;
-  status?: { open: boolean; text: string } | null;
+  status?: { open: boolean; text: string; label?: string } | null;
   whatsappHref?: string | null;
   instagram?: string | null;
   directionsHref?: string | null;
   reviewHref?: string | null;
   /** Hoje o atendimento é por ordem de chegada (sem agendamento pela página) */
-  walkInToday?: { until: string } | null;
+  walkInToday?: { text: string } | null;
 };
 
 /** Topo: logo com anel, nome, frase, "Aberto agora" e botões de contato. */
@@ -63,7 +63,7 @@ export function PublicHero(p: PublicHeroProps) {
         <div className="hb-badges">
           <span className="hb-badge hb-glass">
             <span className={`hb-live ${p.status.open ? "" : "off"}`} />
-            <b>{p.status.open ? "Aberto agora" : "Fechado agora"}</b>
+            <b>{p.status.label ?? (p.status.open ? "Aberto agora" : "Fechado agora")}</b>
             {` · ${p.status.text}`}
           </span>
         </div>
@@ -96,7 +96,7 @@ export function PublicHero(p: PublicHeroProps) {
           <span className="hb-walkin-ic" aria-hidden="true">✂️</span>
           <span>
             <b>Hoje é por ordem de chegada</b>
-            <small>Não precisa agendar: é só chegar até as {p.walkInToday.until}. Se tiver alguém na frente, você aguarda um pouquinho.</small>
+            <small>{p.walkInToday.text}</small>
           </span>
         </div>
       )}

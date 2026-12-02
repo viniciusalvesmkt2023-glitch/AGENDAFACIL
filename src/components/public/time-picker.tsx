@@ -8,7 +8,7 @@ import { addDays, formatDateLong, WEEKDAYS_SHORT, weekdayOf } from "@/lib/time";
 export type TimeValue = { date?: string; time?: number; label?: string };
 type ProDays = { openWeekdays: number[]; closedDates: string[] };
 /** Dias da semana por ordem de chegada (abertos, mas sem agendamento pela página) */
-export type WalkInDay = { weekday: number; from: string; until: string };
+export type WalkInDay = { weekday: number; from: string; until: string; lunchFrom?: string; lunchTo?: string };
 
 const PERIODS = [
   { key: "manha", label: "Manhã", from: 0, to: 12 * 60, Icon: Sunrise },
@@ -113,7 +113,8 @@ export function TimePicker({
           <div aria-hidden="true">✂️</div>
           <b>{date === today ? "Hoje" : WEEKDAYS_LONG[weekdayOf(date)]} é por ordem de chegada</b>
           <span>
-            Nesse dia não tem agendamento: é só chegar das {walkDay.from} às {walkDay.until}.
+            Nesse dia não tem agendamento: é só chegar das {walkDay.from} às {walkDay.until}
+            {walkDay.lunchFrom ? ` (almoço das ${walkDay.lunchFrom} às ${walkDay.lunchTo})` : ""}.
             <br />
             Quer garantir um horário? Escolha outro dia acima.
           </span>

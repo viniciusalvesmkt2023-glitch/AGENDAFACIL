@@ -44,7 +44,14 @@ export default async function ClientReschedulePage({ params }: Props) {
           today={today}
           maxAdvanceDays={b.maxAdvanceDays}
           pro={{ openWeekdays: openWeekdays(a.professional, b.workingHours), closedDates: closedDatesFor(a.professionalId) }}
-          walkIn={b.workingHours.filter((h) => h.isOpen && h.walkIn).map((h) => ({ weekday: h.weekday, from: hm(h.startMinutes), until: hm(h.endMinutes) }))}
+          walkIn={b.workingHours
+            .filter((h) => h.isOpen && h.walkIn)
+            .map((h) => ({
+              weekday: h.weekday,
+              from: hm(h.startMinutes),
+              until: hm(h.endMinutes),
+              ...(h.breakStart != null && h.breakEnd != null ? { lunchFrom: hm(h.breakStart), lunchTo: hm(h.breakEnd) } : {}),
+            }))}
         />
         <PublicFooter />
       </div>

@@ -5,7 +5,7 @@ import { todayInTimezone } from "@/lib/time";
 import { whatsappLink } from "@/lib/format";
 import { directionsUrl } from "@/lib/links";
 import { PublicFooter, PublicFrame, PublicHero } from "@/components/public/frame";
-import { hm, openStatus } from "@/lib/open-status";
+import { hm, openStatus, walkInText } from "@/lib/open-status";
 import { WalkInGate } from "./walkin-gate";
 import { loadClosedDates } from "@/lib/closed-dates";
 import { appUrl } from "@/lib/brand";
@@ -67,9 +67,16 @@ export default async function PublicBookingPage({ params }: Props) {
   const closedToday = fullDayBlocks.some((b) => b.professionalId === null && blockAppliesOn(b, today, weekdayOf(today)));
   const status = business.workingHours.length ? openStatus(business.workingHours, { weekday: weekdayOf(today), minutes: now.minutes }, closedToday) : null;
   // Dias por ordem de chegada (abertos, sem agendamento pela página)
-  const walkIn = business.workingHours.filter((h) => h.isOpen && h.walkIn).map((h) => ({ weekday: h.weekday, from: hm(h.startMinutes), until: hm(h.endMinutes), end: h.endMinutes }));
-  const walkToday = walkIn.find((w) => w.weekday === weekdayOf(today));
-  const walkInToday = walkToday && !closedToday && now.minutes < walkToday.end ? { until: walkToday.until } : null;
+  const walkHours = business.workingHours.filter((h) => h.isOpen && h.walkIn);
+  const walkIn = walkHours.map((h) => ({
+    weekday: h.weekday,
+    from: hm(h.startMinutes),
+    until: hm(h.endMinutes),
+    ...(h.breakStart != null && h.breakEnd != null ? { lunchFrom: hm(h.breakStart), lunchTo: hm(h.breakEnd) } : {}),
+  }));
+  const walkToday = walkHours.find((h) => h.weekday === weekdayOf(today));
+  const walkTodayText = walkToday && !closedToday ? walkInText(walkToday, now.minutes) : null;
+  const walkInToday = walkTodayText ? { text: walkTodayText } : null;
 
   return (
     <PublicFrame
@@ -110,7 +117,7 @@ export default async function PublicBookingPage({ params }: Props) {
             slug={business.slug}
             today={today}
             maxAdvanceDays={business.maxAdvanceDays}
-            walkIn={walkIn.map(({ weekday, from, until }) => ({ weekday, from, until }))}
+            walkIn={walkIn}
             services={business.services.map((s) => ({
               id: s.id,
               name: s.name,
