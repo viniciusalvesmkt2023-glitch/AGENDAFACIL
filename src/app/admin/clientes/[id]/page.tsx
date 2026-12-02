@@ -64,7 +64,7 @@ export default async function AdminClient({ params }: Props) {
         <div>
           <div className="ad-card">
             <div className="ad-dh">
-              <span className="ad-av ad-g-brand">{b.name.charAt(0).toUpperCase()}</span>
+              <span className={`ad-av ${b.logoImageId ? "has-img" : "ad-g-brand"}`}>{b.logoImageId ? <img src={`/i/${b.logoImageId}`} alt="" /> : b.name.charAt(0).toUpperCase()}</span>
               <div className="min-w-0">
                 <h2>{b.name}</h2>
                 <p>horaboa.com/{b.slug}</p>

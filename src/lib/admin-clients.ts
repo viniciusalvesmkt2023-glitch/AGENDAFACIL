@@ -23,7 +23,7 @@ export async function listClients(opts: { filter: ClientFilter; q?: string; waOf
     db.business.findMany({
       orderBy: { createdAt: "desc" },
       select: {
-        id: true, name: true, slug: true, phone: true, createdAt: true, subscriptionStatus: true, trialEndsAt: true, currentPeriodEnd: true,
+        id: true, name: true, slug: true, phone: true, logoImageId: true, createdAt: true, subscriptionStatus: true, trialEndsAt: true, currentPeriodEnd: true,
         plan: true, asaasPlan: true, whatsappStatus: true, whatsappConnectedAt: true,
         users: { select: { name: true, email: true }, orderBy: { createdAt: "asc" }, take: 1 },
       },
@@ -36,7 +36,7 @@ export async function listClients(opts: { filter: ClientFilter; q?: string; waOf
   const all = businesses.map((b) => {
     const state = getAccessState(b, now);
     return {
-      id: b.id, name: b.name, slug: b.slug, phone: b.phone, createdAt: b.createdAt,
+      id: b.id, name: b.name, slug: b.slug, phone: b.phone, logo: b.logoImageId, createdAt: b.createdAt,
       owner: b.users[0]?.name ?? "", email: b.users[0]?.email ?? "",
       plan: b.plan ?? b.asaasPlan, status: clientStatus(state), state,
       trialDaysLeft: state.kind === "trial" ? state.daysLeft : null,

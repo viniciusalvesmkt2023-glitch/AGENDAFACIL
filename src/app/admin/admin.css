@@ -109,6 +109,9 @@
 @keyframes ad-pop { from { opacity: 0; transform: translateY(-10px) scale(.96); } }
 .ad .ad-sale.new { border-color: rgba(22,163,74,.4); box-shadow: 0 0 0 3px rgba(22,163,74,.1); }
 .ad .ad-av { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-weight: 800; color: #fff; flex-shrink: 0; font-size: 13px; }
+/* foto (logo) do estabelecimento no lugar da letra */
+.ad .ad-av.has-img { background: #fff; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); }
+.ad .ad-av.has-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ad .ad-sale .ad-t { flex: 1; min-width: 0; }
 .ad .ad-sale .ad-t b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ad .ad-sale .ad-t small { color: var(--muted); font-size: 11.5px; }

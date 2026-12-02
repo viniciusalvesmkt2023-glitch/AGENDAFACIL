@@ -47,7 +47,7 @@ export default async function AdminClients({ searchParams }: Props) {
             {rows.length === 0 && <tr><td colSpan={8} style={{ textAlign: "center", color: "var(--muted)", padding: 30 }}>Nenhum cliente encontrado</td></tr>}
             {rows.map((c) => (
               <tr key={c.id}>
-                <td><Link href={`/admin/clientes/${c.id}`} className="ad-who"><span className={`ad-av ${colorOf(c.id)}`}>{c.name.charAt(0).toUpperCase()}</span><div><b>{c.name}</b><small>horaboa.com/{c.slug}</small></div></Link></td>
+                <td><Link href={`/admin/clientes/${c.id}`} className="ad-who"><span className={`ad-av ${c.logo ? "has-img" : colorOf(c.id)}`}>{c.logo ? <img src={`/i/${c.logo}`} alt="" loading="lazy" /> : c.name.charAt(0).toUpperCase()}</span><div><b>{c.name}</b><small>horaboa.com/{c.slug}</small></div></Link></td>
                 <td><Link href={`/admin/clientes/${c.id}`} className="ad-who"><div><b style={{ fontWeight: 600 }}>{c.owner || "—"}</b><small>{c.email}</small></div></Link></td>
                 <td>{isPlanId(c.plan) ? PLANS[c.plan].name : <span style={{ color: "var(--faint)" }}>—</span>}</td>
                 <td><span className={`ad-pill ${PILL[c.status]}`}>{STATUS_LABEL[c.status]}{c.trialDaysLeft !== null ? ` · ${c.trialDaysLeft}d` : ""}</span></td>
