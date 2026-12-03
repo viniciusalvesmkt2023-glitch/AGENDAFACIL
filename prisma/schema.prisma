@@ -144,6 +144,8 @@ model User {
   name         String
   email        String   @unique
   passwordHash String
+  // Conta Google ligada (entrar com o Google). Quem criou a conta pelo Google não tem senha própria.
+  googleId     String?  @unique
   role         String   @default("OWNER") // OWNER (dono) | STAFF (profissional da equipe: só agenda e novo agendamento)
   // Profissional da equipe com acesso ao app (role STAFF)
   professionalId String?       @unique

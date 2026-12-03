@@ -126,3 +126,8 @@
 @keyframes au-orb { 50% { transform: translate(14px, -18px) scale(1.06); } }
 @keyframes au-pisca { 50% { opacity: .35; transform: scale(.7); } }
 @media (prefers-reduced-motion: reduce) { .au *, .au *::before, .au *::after { animation: none !important; transition: none !important; } }
+
+/* Entrar / criar conta com o Google */
+.au-google { margin: 0; }
+.au-gok { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: #f0fdf4; color: #166534; font-size: 13.5px; line-height: 1.45; margin: 4px 0 16px; }
+.au-gok > span:first-child { font-weight: 800; }

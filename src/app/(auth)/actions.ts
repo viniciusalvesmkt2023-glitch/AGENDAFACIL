@@ -1,6 +1,8 @@
 "use server";
 
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
+import { clearPendingGoogle, readPendingGoogle } from "@/lib/google-auth";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
@@ -44,7 +46,13 @@ async function uniqueSlug(base: string) {
 }
 
 export async function signup(_: FormState, formData: FormData): Promise<FormState> {
-  const parsed = signupSchema.safeParse(Object.fromEntries(formData));
+  // Cadastro pelo Google: e-mail vem do Google (conferido) e não tem senha própria
+  const google = formData.get("google") === "1" ? await readPendingGoogle() : null;
+  if (formData.get("google") === "1" && !google) {
+    return { error: "O tempo para concluir com o Google acabou. Toque de novo em “Criar conta com o Google”.", values: keep(formData) };
+  }
+  const raw = Object.fromEntries(formData);
+  const parsed = signupSchema.safeParse(google ? { ...raw, email: google.email, password: randomBytes(24).toString("hex") } : raw);
   if (!parsed.success) return { error: parsed.error.issues[0].message, values: keep(formData) };
   const { name, businessName, email, password } = parsed.data;
   const whatsapp = canonicalPhone(parsed.data.whatsapp);
@@ -80,8 +88,9 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
     });
     // O dono já entra como primeiro profissional
     await tx.professional.create({ data: { businessId: business.id, name } });
-    return tx.user.create({ data: { name, email, whatsapp, passwordHash, businessId: business.id, termsAcceptedAt: new Date() } });
+    return tx.user.create({ data: { name, email, whatsapp, passwordHash, businessId: business.id, termsAcceptedAt: new Date(), googleId: google?.sub ?? null } });
   });
+  if (google) await clearPendingGoogle();
 
   await createSession({ userId: user.id, businessId: user.businessId, sessionVersion: user.sessionVersion });
   // Boas-vindas no WhatsApp da HoraBoa (funil de vendas), sem atrasar a entrada no painel
