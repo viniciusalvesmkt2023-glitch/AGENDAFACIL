@@ -6,11 +6,12 @@ import { saveProfessional } from "@/app/painel/actions";
 import { resizeImage } from "@/lib/resize-image";
 import { ProHoursFields, type HourRow } from "./pro-hours-fields";
 import { CommissionFields } from "./commission-fields";
+import { AccessFields } from "./access-fields";
 import { FormMessage } from "@/components/ui";
 import { ModalFoot, useFormModal } from "@/components/form-modal";
 import { SubmitButton } from "@/components/submit-button";
 
-type Professional = { id: string; name: string; phone: string | null; serviceIds: string[]; imageId?: string | null; customHours?: boolean; hours?: HourRow[]; commissionType?: string; commissionRate?: number; productCommissionBps?: number };
+type Professional = { id: string; name: string; phone: string | null; serviceIds: string[]; imageId?: string | null; customHours?: boolean; hours?: HourRow[]; commissionType?: string; commissionRate?: number; productCommissionBps?: number; accessEmail?: string | null };
 
 export function ProfessionalForm({
   professional,
@@ -142,6 +143,7 @@ export function ProfessionalForm({
         <input className="input" id="phone" name="phone" defaultValue={professional?.phone ?? ""} placeholder="(11) 99999-9999" />
       </div>
       </section>
+      <AccessFields accessEmail={professional?.accessEmail} proName={professional?.name} />
       <section className="fm-sec">
         <h3><Scissors /> Serviços que realiza</h3>
         {services.length === 0 ? (

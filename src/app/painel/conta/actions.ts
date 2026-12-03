@@ -38,7 +38,8 @@ export async function updateProfile(_: AccountState, formData: FormData): Promis
 }
 
 export async function changePassword(_: AccountState, formData: FormData): Promise<AccountState> {
-  const user = await requireUser();
+  // o profissional da equipe também troca a própria senha
+  const user = await requireUser({ staff: true });
   const current = String(formData.get("current") ?? "");
   const next = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");

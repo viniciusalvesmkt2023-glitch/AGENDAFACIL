@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ChevronRight, FileText, KeyRound, ShieldCheck, Trash2, UserRound } from "lucide-react";
-import { requireUser } from "@/lib/auth";
+import { ChevronRight, FileText, KeyRound, LogOut, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import { isStaff, requireUser } from "@/lib/auth";
+import { logout } from "@/app/(auth)/actions";
 import { PageHeader } from "@/components/ui";
 import { DeleteAccountForm, PasswordForm, ProfileForm } from "./forms";
 
@@ -17,7 +18,30 @@ function Section({ icon, title, children, tone = "navy" }: { icon: React.ReactNo
 }
 
 export default async function AccountPage() {
-  const user = await requireUser();
+  const user = await requireUser({ staff: true });
+  // Profissional da equipe: só a senha e sair (os dados dele quem muda é o dono, em Profissionais)
+  if (isStaff(user)) {
+    return (
+      <>
+        <PageHeader title="Minha conta" description={`${user.professional?.name ?? user.name} · Profissional em ${user.business.name}`} />
+        <div className="space-y-4">
+          <Section icon={<UserRound className="h-5 w-5" />} title="Acesso">
+            <p className="text-sm text-zinc-500">
+              Você entra com <b className="text-navy-900">{user.email}</b>. Para mudar o e-mail ou o nome, fale com o dono da agenda.
+            </p>
+          </Section>
+          <Section icon={<KeyRound className="h-5 w-5" />} title="Alterar senha">
+            <PasswordForm />
+          </Section>
+          <form action={logout}>
+            <button className="btn-secondary w-full" data-testid="staff-logout">
+              <LogOut className="h-4 w-4" /> Sair
+            </button>
+          </form>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <PageHeader title="Minha conta" description="Seus dados de acesso, senha e privacidade." />

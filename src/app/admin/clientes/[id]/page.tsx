@@ -25,7 +25,7 @@ export default async function AdminClient({ params }: Props) {
   const b = await db.business.findUnique({
     where: { id },
     include: {
-      users: { orderBy: { createdAt: "asc" }, take: 1 },
+      users: { where: { role: "OWNER" }, orderBy: { createdAt: "asc" }, take: 1 },
       payments: { orderBy: { createdAt: "desc" }, take: 20 },
       adminActions: { orderBy: { createdAt: "desc" }, take: 20 },
       _count: { select: { professionals: true, services: true, clients: true } },

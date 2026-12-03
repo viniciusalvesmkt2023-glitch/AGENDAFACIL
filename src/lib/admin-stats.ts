@@ -116,7 +116,7 @@ export async function overview() {
 
   const [businesses, recent, signups30, methods30, pending24, apptsToday, onlineToday, msgsToday, remindersToday, signups14] = await Promise.all([
     db.business.findMany({
-      select: { id: true, name: true, slug: true, phone: true, createdAt: true, onboardedAt: true, subscriptionStatus: true, trialEndsAt: true, currentPeriodEnd: true, plan: true, asaasPlan: true, whatsappConnectedAt: true, whatsappStatus: true, users: { select: { name: true }, take: 1, orderBy: { createdAt: "asc" } } },
+      select: { id: true, name: true, slug: true, phone: true, createdAt: true, onboardedAt: true, subscriptionStatus: true, trialEndsAt: true, currentPeriodEnd: true, plan: true, asaasPlan: true, whatsappConnectedAt: true, whatsappStatus: true, users: { where: { role: "OWNER" }, select: { name: true }, take: 1, orderBy: { createdAt: "asc" } } },
     }),
     db.payment.findMany({ where: { status: "PAID" }, orderBy: { paidAt: "desc" }, take: 8, include: { business: { select: { id: true, name: true } } } }),
     db.business.findMany({

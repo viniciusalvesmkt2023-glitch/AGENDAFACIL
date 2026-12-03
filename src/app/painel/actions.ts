@@ -1,5 +1,7 @@
 "use server";
 
+import bcrypt from "bcryptjs";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -238,6 +240,19 @@ export async function saveProfessional(_: ActionState, formData: FormData): Prom
     week = parsedWeek.rows;
   }
 
+  // Acesso ao app (profissional da equipe): confere antes de salvar qualquer coisa
+  const access = formData.get("access") === "1";
+  const accessEmail = String(formData.get("accessEmail") ?? "").trim().toLowerCase();
+  const accessPassword = String(formData.get("accessPassword") ?? "");
+  const currentAccess = id ? await db.user.findUnique({ where: { professionalId: id }, select: { id: true } }) : null;
+  if (access) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accessEmail)) return { error: "Informe um e-mail válido para o acesso ao app." };
+    if (!currentAccess && accessPassword.length < 8) return { error: "A senha do acesso ao app precisa ter pelo menos 8 caracteres." };
+    if (accessPassword && accessPassword.length < 8) return { error: "A senha do acesso ao app precisa ter pelo menos 8 caracteres." };
+    const taken = await db.user.findUnique({ where: { email: accessEmail }, select: { id: true } });
+    if (taken && taken.id !== currentAccess?.id) return { error: "Esse e-mail já é usado em outra conta. Use outro e-mail para o acesso." };
+  }
+
   const requested = formData.getAll("serviceIds").map(String);
   const validServices = await db.service.findMany({
     where: { businessId: user.businessId, id: { in: requested } },
@@ -296,9 +311,28 @@ export async function saveProfessional(_: ActionState, formData: FormData): Prom
     if (oldImageId) await db.businessImage.deleteMany({ where: { id: oldImageId, businessId: user.businessId } });
   }
 
+  // Cria, atualiza ou tira o acesso ao app
+  let accessNote = "";
+  if (proId && access) {
+    const passwordHash = accessPassword ? await bcrypt.hash(accessPassword, 10) : null;
+    if (currentAccess) {
+      await db.user.update({
+        where: { id: currentAccess.id },
+        // senha nova desconecta o aparelho dele
+        data: { email: accessEmail, name, ...(passwordHash ? { passwordHash, sessionVersion: { increment: 1 } } : {}) },
+      });
+    } else {
+      await db.user.create({ data: { name, email: accessEmail, passwordHash: passwordHash!, role: "STAFF", professionalId: proId, businessId: user.businessId } });
+      accessNote = " Acesso ao app criado.";
+    }
+  } else if (currentAccess) {
+    await db.user.delete({ where: { id: currentAccess.id } });
+    accessNote = " Acesso ao app removido.";
+  }
+
   revalidatePath("/painel/profissionais");
   revalidatePath(`/${user.business.slug}`);
-  return { success: id ? "Profissional atualizado." : "Profissional cadastrado." };
+  return { success: (id ? "Profissional atualizado." : "Profissional cadastrado.") + accessNote };
 }
 
 export async function toggleProfessional(formData: FormData) {
@@ -449,7 +483,7 @@ export async function saveSettings(_: ActionState, formData: FormData): Promise<
 
 /** Alterna o painel entre claro e escuro (fica salvo na conta do usuário). */
 export async function togglePanelTheme() {
-  const user = await requireUser();
+  const user = await requireUser({ staff: true });
   await db.user.update({ where: { id: user.id }, data: { panelTheme: user.panelTheme === "DARK" ? "LIGHT" : "DARK" } });
   revalidatePath("/painel", "layout");
 }

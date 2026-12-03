@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { getSession, isStaffSession } from "@/lib/auth";
 import { MAX_IMAGE_BYTES, sniffImage } from "@/lib/images";
 import { hasAccess } from "@/lib/subscription";
 
@@ -11,6 +11,8 @@ const KINDS = { logo: "LOGO", capa: "COVER" } as const;
 export async function POST(req: Request) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Faça login novamente." }, { status: 401 });
+  // Profissional da equipe não usa esta rota (só o dono)
+  if (await isStaffSession(session)) return NextResponse.json({ error: "Sem permissão" }, { status: 403 });
 
   const form = await req.formData().catch(() => null);
   const kindKey = String(form?.get("kind") ?? "") as keyof typeof KINDS;

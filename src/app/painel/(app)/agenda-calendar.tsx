@@ -46,6 +46,8 @@ type Props = {
   timezone: string;
   initialNow: number;
   showProInBlock: boolean;
+  /** Profissional da equipe: só vê (sem valores, sem confirmar/concluir/cancelar/remarcar/bloquear) */
+  staff?: boolean;
 };
 
 export const STATUS: Record<string, { label: string; color: string }> = {
@@ -95,7 +97,7 @@ function layout(appts: CalAppt[]) {
   return out;
 }
 
-export function AgendaCalendar({ mode, columns, t0, t1, today, timezone, initialNow, showProInBlock }: Props) {
+export function AgendaCalendar({ mode, columns, t0, t1, today, timezone, initialNow, showProInBlock, staff = false }: Props) {
   const router = useRouter();
   const [now, setNow] = useState(initialNow);
   const [open, setOpen] = useState<CalAppt | null>(null);
@@ -279,7 +281,7 @@ export function AgendaCalendar({ mode, columns, t0, t1, today, timezone, initial
                         type="button"
                         data-testid="cal-appt"
                         className={`ag-ev ${short ? "short" : ""} ${a.status === "CANCELED" || a.status === "NO_SHOW" ? "x" : ""} ${live ? "live" : ""} ${fresh.has(a.id) ? "pop" : ""}`}
-                        title={`${hm(a.start)}–${hm(a.end)} · ${a.client} · ${a.service} · ${a.price} · ${a.professional} · ${s.label}`}
+                        title={`${hm(a.start)}–${hm(a.end)} · ${a.client} · ${a.service}${a.price ? ` · ${a.price}` : ""} · ${a.professional} · ${s.label}`}
                         style={{
                           ["--c" as string]: s.color,
                           top: px(a.start) + 1,
@@ -299,7 +301,7 @@ export function AgendaCalendar({ mode, columns, t0, t1, today, timezone, initial
                         </b>
                         <small>
                           <span className="svc">{a.service}</span>
-                          {showProInBlock ? <span className="who"> · {a.professional}</span> : !short && <span className="pr"> · {a.price}</span>}
+                          {showProInBlock ? <span className="who"> · {a.professional}</span> : !short && a.price && <span className="pr"> · {a.price}</span>}
                         </small>
                       </button>
                     );
@@ -327,7 +329,7 @@ export function AgendaCalendar({ mode, columns, t0, t1, today, timezone, initial
       {/* Detalhe do agendamento */}
       <div className={`ag-shade ${open || slot ? "on" : ""} ${slot && !open ? "clear" : ""}`} onClick={() => (setOpen(null), setSlot(null))} />
       <aside className={`ag-sheet ${open ? "on" : ""}`} role="dialog" aria-label="Agendamento" aria-hidden={!open}>
-        {open && <Detail a={open} today={today} onClose={() => setOpen(null)} />}
+        {open && <Detail a={open} today={today} staff={staff} onClose={() => setOpen(null)} />}
       </aside>
 
       {slot && (
@@ -351,9 +353,11 @@ export function AgendaCalendar({ mode, columns, t0, t1, today, timezone, initial
             >
               Marcar horário
             </button>
-            <Link className="pn-btn sm soft" href={`/painel/bloqueios?data=${slot.date}`}>
-              Bloquear
-            </Link>
+            {!staff && (
+              <Link className="pn-btn sm soft" href={`/painel/bloqueios?data=${slot.date}`}>
+                Bloquear
+              </Link>
+            )}
           </div>
         </div>
       )}
@@ -377,7 +381,7 @@ export function AgendaCalendar({ mode, columns, t0, t1, today, timezone, initial
   );
 }
 
-function Detail({ a, today, onClose }: { a: CalAppt; today: string; onClose: () => void }) {
+function Detail({ a, today, staff, onClose }: { a: CalAppt; today: string; staff: boolean; onClose: () => void }) {
   const s = STATUS[a.status] ?? { label: a.status, color: "#a1a1aa" };
   const done = a.status === "CANCELED" || a.status === "NO_SHOW" || a.status === "COMPLETED";
   const when = `${a.date === today ? "Hoje" : WEEKDAY[new Date(`${a.date}T12:00:00`).getDay()]}, ${a.date.slice(8)}/${a.date.slice(5, 7)}`;
@@ -392,7 +396,8 @@ function Detail({ a, today, onClose }: { a: CalAppt; today: string; onClose: () 
       </span>
       <h2>{a.client}</h2>
       <p className="ag-sub">
-        {a.service} · {a.price}
+        {a.service}
+        {a.price && ` · ${a.price}`}
       </p>
       <div className="ag-kv">
         <span>Quando</span>
@@ -406,19 +411,19 @@ function Detail({ a, today, onClose }: { a: CalAppt; today: string; onClose: () 
       </div>
       {a.notes && <p className="ag-note">“{a.notes}”</p>}
       {a.rewardUsed && <p className="ag-gift used">🎁 Prêmio do cartão fidelidade usado neste atendimento</p>}
-      {a.gift && !a.rewardUsed && a.status !== "CANCELED" && a.status !== "NO_SHOW" && <GiftBox id={a.id} label={a.gift} onDone={onClose} />}
+      {!staff && a.gift && !a.rewardUsed && a.status !== "CANCELED" && a.status !== "NO_SHOW" && <GiftBox id={a.id} label={a.gift} onDone={onClose} />}
       <div className="ag-acts">
-        {a.status === "SCHEDULED" && (
+        {!staff && a.status === "SCHEDULED" && (
           <StatusButton onDone={onClose} id={a.id} status="CONFIRMED" className="pn-btn pn-g-green full">
             <Check /> Confirmar
           </StatusButton>
         )}
-        {a.status === "CONFIRMED" && (
+        {!staff && a.status === "CONFIRMED" && (
           <StatusButton onDone={onClose} id={a.id} status="COMPLETED" className="pn-btn pn-g-green full">
             <CheckCheck /> Concluir
           </StatusButton>
         )}
-        {done && (
+        {!staff && done && (
           <StatusButton onDone={onClose} id={a.id} status="CONFIRMED" className="pn-btn soft full">
             <RotateCcw /> Reabrir
           </StatusButton>
@@ -429,7 +434,7 @@ function Detail({ a, today, onClose }: { a: CalAppt; today: string; onClose: () 
         <a href={`tel:+${a.phone}`} className="pn-btn pn-g-blue">
           <Phone /> Ligar
         </a>
-        {!done && (
+        {!staff && !done && (
           <>
             <Link href={`/painel/remarcar/${a.id}`} className="pn-btn soft">
               <CalendarClock /> Remarcar

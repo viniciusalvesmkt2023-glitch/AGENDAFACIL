@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { getSession } from "@/lib/auth";
+import { getSession, isStaffSession } from "@/lib/auth";
 
 // Status de um pagamento Pix (a tela do QR code consulta a cada poucos segundos).
 // Só lê o nosso banco: a confirmação chega pelo webhook. A consulta ao provedor é feita
@@ -8,6 +8,8 @@ import { getSession } from "@/lib/auth";
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
+  // Profissional da equipe não usa esta rota (só o dono)
+  if (await isStaffSession(session)) return NextResponse.json({ error: "Sem permissão" }, { status: 403 });
   const { id } = await params;
 
   const payment = await db.payment.findFirst({ where: { id, businessId: session.businessId } });

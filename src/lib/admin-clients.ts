@@ -25,7 +25,7 @@ export async function listClients(opts: { filter: ClientFilter; q?: string; waOf
       select: {
         id: true, name: true, slug: true, phone: true, logoImageId: true, createdAt: true, subscriptionStatus: true, trialEndsAt: true, currentPeriodEnd: true,
         plan: true, asaasPlan: true, whatsappStatus: true, whatsappConnectedAt: true,
-        users: { select: { name: true, email: true }, orderBy: { createdAt: "asc" }, take: 1 },
+        users: { where: { role: "OWNER" }, select: { name: true, email: true }, orderBy: { createdAt: "asc" }, take: 1 },
       },
     }),
     db.appointment.groupBy({ by: ["businessId"], where: { date: { gte: since }, status: { not: "CANCELED" } }, _count: true }),

@@ -1,10 +1,10 @@
 import "./painel.css";
 import Link from "next/link";
 import { AlertTriangle, Clock3, ExternalLink, ListChecks, LogOut, ShieldCheck, WifiOff } from "lucide-react";
-import { requireUser } from "@/lib/auth";
+import { isStaff, requireUser } from "@/lib/auth";
 import { isAdminEmail } from "@/lib/admin";
 import { Logo } from "@/components/ui";
-import { BottomNav, SidebarNav } from "@/components/nav";
+import { BottomNav, SidebarNav, StaffBottomNav, StaffSidebarNav } from "@/components/nav";
 import { QuickBook } from "./quick-book";
 import { CopyButton, ShareLinkButton } from "@/components/copy-button";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -13,7 +13,8 @@ import { getAccessState } from "@/lib/subscription";
 import { evolutionConfigured } from "@/lib/evolution";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const user = await requireUser();
+  const user = await requireUser({ staff: true });
+  const staff = isStaff(user);
   const b = user.business;
   const publicPath = `/${b.slug}`;
   const access = getAccessState(b);
@@ -43,18 +44,24 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <div className="pn-ring">{logo}</div>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold" style={{ color: "var(--pn-fg)" }}>{b.name}</p>
-              <Link href={publicPath} target="_blank" className="flex items-center gap-1 truncate text-xs font-medium" style={{ color: "var(--b)" }}>
-                <span className="truncate">horaboa.com{publicPath}</span> <ExternalLink className="h-3 w-3 shrink-0" />
-              </Link>
+              {staff ? (
+                <p className="truncate text-xs font-medium" style={{ color: "var(--pn-muted)" }}>{user.professional?.name ?? user.name} · Profissional</p>
+              ) : (
+                <Link href={publicPath} target="_blank" className="flex items-center gap-1 truncate text-xs font-medium" style={{ color: "var(--b)" }}>
+                  <span className="truncate">horaboa.com{publicPath}</span> <ExternalLink className="h-3 w-3 shrink-0" />
+                </Link>
+              )}
             </div>
           </div>
-          <div className="mt-2.5">
-            <CopyButton value={publicPath} label="Copiar link" className="btn-secondary btn-sm w-full" />
-          </div>
+          {!staff && (
+            <div className="mt-2.5">
+              <CopyButton value={publicPath} label="Copiar link" className="btn-secondary btn-sm w-full" />
+            </div>
+          )}
         </div>
-        <SidebarNav />
+        {staff ? <StaffSidebarNav /> : <SidebarNav />}
         <div className="mt-auto space-y-1 pt-4">
-          {isAdminEmail(user.email) && (
+          {!staff && isAdminEmail(user.email) && (
             <Link href="/admin" className="pn-nav-a" data-testid="link-admin">
               <span className="ic pn-g-navy">
                 <ShieldCheck />
@@ -79,13 +86,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </Link>
           <div className="pn-top-t">
             <b>{b.name}</b>
-            <small>horaboa.com{publicPath}</small>
+            <small>{staff ? `${user.professional?.name ?? user.name} · Profissional` : `horaboa.com${publicPath}`}</small>
           </div>
           <ThemeToggle dark={dark} />
-          <ShareLinkButton value={publicPath} title={b.name} className="pn-ib brand" />
+          {!staff && <ShareLinkButton value={publicPath} title={b.name} className="pn-ib brand" />}
         </header>
 
         <main className="px-4 pb-32 pt-4 sm:px-6 md:px-8 md:pb-10 md:pt-8">
+          {/* Avisos do dono (assinatura, configuração, WhatsApp): o profissional da equipe não vê */}
+          {!staff && (
           <div className="mx-auto max-w-5xl space-y-2">
             {!b.onboardedAt && (
               <Banner color="pn-g-brand" icon={<ListChecks />} href={`/comecar?passo=${Math.min(6, b.onboardingStep + 1)}`} action="Continuar">
@@ -108,11 +117,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
               </Banner>
             )}
           </div>
+          )}
           <div className="mx-auto mt-2 max-w-5xl">{children}</div>
         </main>
       </div>
 
-      <BottomNav />
+      {staff ? <StaffBottomNav /> : <BottomNav />}
       <QuickBook />
     </div>
   );

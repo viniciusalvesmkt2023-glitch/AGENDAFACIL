@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { requireActiveUser } from "@/lib/auth";
+import { isStaff, requireActiveUser } from "@/lib/auth";
 import { normalizePhone } from "@/lib/format";
 import { isValidDate, nowInTimezone, weekdayOf } from "@/lib/time";
 import { blockIntervals, effectiveHours } from "@/lib/schedule";
@@ -14,17 +14,20 @@ import { countConflicts, isPaymentMethod, planSlots } from "@/lib/quick-book";
 
 /** Dados da janela de agendamento rápido (carregados ao abrir). */
 export async function loadQuickBook() {
-  const user = await requireActiveUser();
+  // O profissional da equipe também agenda, mas só para ele mesmo
+  const user = await requireActiveUser({ staff: true });
+  const staff = isStaff(user);
   const b = user.business;
   const [pros, services] = await Promise.all([
     db.professional.findMany({
-      where: { businessId: b.id, active: true },
+      where: { businessId: b.id, active: true, ...(staff ? { id: user.professionalId ?? "-" } : {}) },
       include: { services: { select: { serviceId: true } } },
       orderBy: { name: "asc" },
     }),
     db.service.findMany({ where: { businessId: b.id, active: true }, orderBy: { name: "asc" } }),
   ]);
   return {
+    staff,
     today: nowInTimezone().date,
     now: nowInTimezone().minutes,
     canWhatsapp: b.whatsappStatus === "CONNECTED" && b.whatsappRemindersEnabled && b.confirmationEnabled,
@@ -35,7 +38,8 @@ export async function loadQuickBook() {
 
 /** Busca de clientes por nome ou telefone (até 6). */
 export async function searchClients(q: string) {
-  const user = await requireActiveUser();
+  // para achar quem já é cliente na hora de agendar (também para o profissional da equipe)
+  const user = await requireActiveUser({ staff: true });
   const term = q.trim().slice(0, 60);
   if (term.length < 2) return [];
   const digits = term.replace(/\D/g, "");
@@ -52,8 +56,9 @@ export async function searchClients(q: string) {
 
 /** O que já ocupa o dia do profissional (para avisar de encaixe) e o horário dele. */
 export async function dayBusy(professionalId: string, date: string) {
-  const user = await requireActiveUser();
+  const user = await requireActiveUser({ staff: true });
   if (!isValidDate(date)) return null;
+  if (isStaff(user) && professionalId !== user.professionalId) return null;
   const pro = await db.professional.findFirst({ where: { id: professionalId, businessId: user.businessId }, include: { hours: true } });
   if (!pro) return null;
   const wd = weekdayOf(date);
@@ -94,10 +99,12 @@ export type QuickBookResult = { ok: true; count: number; date: string; conflicts
  * (avisado na tela), repetição semanal, pagamento e confirmação no WhatsApp.
  */
 export async function quickBook(raw: QuickBookInput): Promise<QuickBookResult> {
-  const user = await requireActiveUser();
+  const user = await requireActiveUser({ staff: true });
   const parsed = input.safeParse(raw);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
   const d = parsed.data;
+  // profissional da equipe: só agenda para ele mesmo
+  if (isStaff(user) && d.professionalId !== user.professionalId) return { ok: false, error: "Você só pode agendar na sua agenda." };
   if (!isValidDate(d.date)) return { ok: false, error: "Escolha a data." };
 
   const pro = await db.professional.findFirst({ where: { id: d.professionalId, businessId: user.businessId, active: true } });
@@ -105,6 +112,8 @@ export async function quickBook(raw: QuickBookInput): Promise<QuickBookResult> {
   const services = await db.service.findMany({ where: { businessId: user.businessId, id: { in: d.items.map((i) => i.serviceId) } } });
   const byId = new Map(services.map((s) => [s.id, s]));
   if (d.items.some((i) => !byId.has(i.serviceId))) return { ok: false, error: "Serviço não encontrado." };
+  // profissional da equipe: preço do serviço e sem registrar pagamento (isso é com o dono)
+  if (isStaff(user)) d.items = d.items.map((i) => ({ ...i, priceCents: byId.get(i.serviceId)!.priceCents, payment: "" }));
 
   // Cliente: um já cadastrado ou um novo (pelo telefone, sem duplicar)
   let clientId = d.clientId ?? null;

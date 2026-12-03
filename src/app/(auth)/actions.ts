@@ -119,6 +119,11 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
     return { error: "E-mail ou senha incorretos.", values: keep(formData) };
   }
   if (user.failedLogins || user.lockedUntil) await db.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
+  // Profissional da equipe desativado pelo dono: não entra
+  if (user.role === "STAFF") {
+    const pro = user.professionalId ? await db.professional.findUnique({ where: { id: user.professionalId }, select: { active: true } }) : null;
+    if (!pro?.active) return { error: "Seu acesso à agenda está desativado. Fale com o dono do estabelecimento.", values: keep(formData) };
+  }
 
   // "Manter conectado neste aparelho" vem marcado; desmarcado, o login some ao fechar o navegador
   const remember = formData.get("remember") === "on";

@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { db } from "@/lib/db";
-import { requireActiveUser } from "@/lib/auth";
+import { isStaff, requireActiveUser } from "@/lib/auth";
 import { addDays, formatDateLong, isValidDate, minutesToTime, nowInTimezone, WEEKDAYS_SHORT, weekdayOf } from "@/lib/time";
 import { formatMoney, whatsappLink } from "@/lib/format";
 import { FormMessage } from "@/components/ui";
@@ -65,13 +65,15 @@ function untilLabel(diff: number) {
 }
 
 export default async function AgendaPage({ searchParams }: Props) {
-  const user = await requireActiveUser();
+  // O profissional da equipe também vê a agenda (só a dele, sem valores e sem alterar nada)
+  const user = await requireActiveUser({ staff: true });
+  const staff = isStaff(user);
   const params = await searchParams;
   const now = nowInTimezone();
   const today = now.date;
   const date = params.data && isValidDate(params.data) ? params.data : today;
   const allPros = await db.professional.findMany({
-    where: { businessId: user.businessId, active: true },
+    where: { businessId: user.businessId, active: true, ...(staff ? { id: user.professionalId ?? "-" } : {}) },
     include: { hours: true },
     orderBy: { name: "asc" },
   });
@@ -80,7 +82,7 @@ export default async function AgendaPage({ searchParams }: Props) {
   const viewRaw = params.ver ?? user.agendaView;
   const view: View = viewRaw === "semana" || viewRaw === "lista" ? viewRaw : "dia";
   const proRaw = params.profissional !== undefined ? (params.profissional === "todos" ? "" : params.profissional) : (user.agendaProfessional ?? "");
-  const chosenPro = allPros.some((p) => p.id === proRaw) ? proRaw : "";
+  const chosenPro = staff ? (user.professionalId ?? "-") : allPros.some((p) => p.id === proRaw) ? proRaw : "";
   const showCanceled = params.cancelados !== undefined ? params.cancelados === "1" : user.agendaShowCanceled;
   if (view !== user.agendaView || (chosenPro || null) !== user.agendaProfessional || showCanceled !== user.agendaShowCanceled) {
     await db.user.update({ where: { id: user.id }, data: { agendaView: view, agendaProfessional: chosenPro || null, agendaShowCanceled: showCanceled } });
@@ -137,7 +139,7 @@ export default async function AgendaPage({ searchParams }: Props) {
     : [];
   const giftOf = new Map(giftRows.map((g) => [g.clientId, g.label]));
   // Pedidos esperando o dono confirmar (modo manual)
-  const pendingCount = await db.appointment.count({ where: { businessId: user.businessId, status: "SCHEDULED", date: { gte: today } } });
+  const pendingCount = staff ? 0 : await db.appointment.count({ where: { businessId: user.businessId, status: "SCHEDULED", date: { gte: today } } });
   const busyDays = new Set(perDay.map((d) => d.date));
   const blocks = rangeBlocks
     .filter((b) => blockAppliesOn(b, date, weekdayOf(date)))
@@ -211,7 +213,8 @@ export default async function AgendaPage({ searchParams }: Props) {
     client: a.client.name,
     phone: a.client.phone,
     service: a.service.name,
-    price: formatMoney(a.priceCents).replace(",00", ""),
+    // o profissional da equipe não vê valores
+    price: staff ? "" : formatMoney(a.priceCents).replace(",00", ""),
     professional: a.professional.name,
     notes: a.notes,
     waHref: whatsappLink(a.client.phone, message(a)),
@@ -298,6 +301,11 @@ export default async function AgendaPage({ searchParams }: Props) {
               </>
             )}
           </h1>
+          {staff && (
+            <span className="ag-mine" data-testid="staff-only-mine">
+              👤 Só os seus agendamentos
+            </span>
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Link href={href(addDays(date, view === "semana" ? -7 : -1))} className="pn-ib hidden md:grid" aria-label={view === "semana" ? "Semana anterior" : "Dia anterior"}>
@@ -380,17 +388,19 @@ export default async function AgendaPage({ searchParams }: Props) {
       )}
 
       {/* Resumo do dia (ou da semana) */}
-      <div className="pn-stats ag-stats4">
+      <div className={`pn-stats ${staff ? "ag-stats3" : "ag-stats4"}`}>
         <div className="pn-st pn-card">
           <div className="ic pn-g-green"><Check strokeWidth={2.6} /></div>
           <b>{active.length}</b>
           <small>Agendados</small>
         </div>
-        <div className="pn-st pn-card">
-          <div className="ic pn-g-blue"><DollarSign strokeWidth={2.6} /></div>
-          <b>{formatMoney(revenue).replace(",00", "")}</b>
-          <small>Previsto</small>
-        </div>
+        {!staff && (
+          <div className="pn-st pn-card">
+            <div className="ic pn-g-blue"><DollarSign strokeWidth={2.6} /></div>
+            <b>{formatMoney(revenue).replace(",00", "")}</b>
+            <small>Previsto</small>
+          </div>
+        )}
         <div className="pn-st pn-card">
           <div className="ic pn-g-purple"><Clock strokeWidth={2.4} /></div>
           <b>{free}</b>
@@ -450,6 +460,7 @@ export default async function AgendaPage({ searchParams }: Props) {
             timezone={TIMEZONE}
             initialNow={now.minutes}
             showProInBlock={view === "semana" && !pro}
+            staff={staff}
           />
         )
       ) : (
@@ -479,7 +490,7 @@ export default async function AgendaPage({ searchParams }: Props) {
               </div>
             </div>
             <div className="pn-acts">
-              {next.status === "SCHEDULED" ? (
+              {staff ? null : next.status === "SCHEDULED" ? (
                 <StatusForm id={next.id} status="CONFIRMED" className="pn-btn pn-g-green">
                   <Check /> Confirmar
                 </StatusForm>
@@ -494,7 +505,7 @@ export default async function AgendaPage({ searchParams }: Props) {
               <a href={`tel:+${next.client.phone}`} className="pn-btn sq pn-g-blue" aria-label={`Ligar para ${next.client.name}`}>
                 <Phone />
               </a>
-              <MoreMenu id={next.id} status={next.status} size="" />
+              {!staff && <MoreMenu id={next.id} status={next.status} size="" />}
             </div>
           </div>
         </section>
@@ -511,7 +522,7 @@ export default async function AgendaPage({ searchParams }: Props) {
             </b>
             <small>Sem atendimento · {b.professional?.name ?? "todos"}</small>
           </div>
-          <Link href="/painel/bloqueios">Ver</Link>
+          {!staff && <Link href="/painel/bloqueios">Ver</Link>}
         </div>
       ))}
 
@@ -525,9 +536,11 @@ export default async function AgendaPage({ searchParams }: Props) {
           <p className="mt-1 max-w-sm text-sm" style={{ color: "var(--pn-muted)" }}>
             Compartilhe seu link para os clientes agendarem ou toque em <strong>+</strong> para marcar um horário.
           </p>
-          <Link href={`/painel/bloqueios?data=${date}`} className="pn-btn sm soft mt-4">
-            <CalendarOff /> Bloquear este dia ou horário
-          </Link>
+          {!staff && (
+            <Link href={`/painel/bloqueios?data=${date}`} className="pn-btn sm soft mt-4">
+              <CalendarOff /> Bloquear este dia ou horário
+            </Link>
+          )}
         </div>
       ) : (
         <section>
@@ -554,22 +567,23 @@ export default async function AgendaPage({ searchParams }: Props) {
                       <span className="pn-badge">{s.label}</span>
                     </div>
                     <small>
-                      {a.service.name} · {a.professional.name} · {formatMoney(a.priceCents)}
+                      {a.service.name} · {a.professional.name}
+                      {!staff && ` · ${formatMoney(a.priceCents)}`}
                     </small>
                     {a.notes && <p className="note">“{a.notes}”</p>}
                     {!isNext && (
                       <div className="pn-mini">
-                        {a.status === "SCHEDULED" && (
+                        {!staff && a.status === "SCHEDULED" && (
                           <StatusForm id={a.id} status="CONFIRMED" className="pn-btn sm pn-g-green">
                             <Check /> Confirmar
                           </StatusForm>
                         )}
-                        {a.status === "CONFIRMED" && (
+                        {!staff && a.status === "CONFIRMED" && (
                           <StatusForm id={a.id} status="COMPLETED" className="pn-btn sm pn-g-green">
                             <CheckCheck /> Concluir
                           </StatusForm>
                         )}
-                        {done && (
+                        {!staff && done && (
                           <StatusForm id={a.id} status="CONFIRMED" className="pn-btn sm soft">
                             <RotateCcw /> Reabrir
                           </StatusForm>
@@ -577,7 +591,7 @@ export default async function AgendaPage({ searchParams }: Props) {
                         <a href={whatsappLink(a.client.phone, message(a))} target="_blank" className="pn-btn sm pn-g-wa" aria-label={`WhatsApp de ${a.client.name}`}>
                           <MessageCircle /> <span className="hidden min-[420px]:inline">WhatsApp</span>
                         </a>
-                        {!done && <MoreMenu id={a.id} status={a.status} size="sm" />}
+                        {!staff && !done && <MoreMenu id={a.id} status={a.status} size="sm" />}
                       </div>
                     )}
                   </div>

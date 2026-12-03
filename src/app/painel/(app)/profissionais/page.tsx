@@ -19,7 +19,7 @@ export default async function ProfessionalsPage({ searchParams }: Props) {
   const [professionals, services] = await Promise.all([
     db.professional.findMany({
       where: { businessId: user.businessId },
-      include: { services: { include: { service: true } }, hours: true },
+      include: { services: { include: { service: true } }, hours: true, user: { select: { email: true } } },
       orderBy: [{ active: "desc" }, { name: "asc" }],
     }),
     db.service.findMany({ where: { businessId: user.businessId, active: true }, orderBy: { name: "asc" } }),
@@ -72,6 +72,7 @@ export default async function ProfessionalsPage({ searchParams }: Props) {
                 commissionType: editing.commissionType,
                 commissionRate: editing.commissionRate,
                 productCommissionBps: editing.productCommissionBps,
+                accessEmail: editing.user?.email ?? null,
                 hours: editing.hours.map(pick),
               }
             }

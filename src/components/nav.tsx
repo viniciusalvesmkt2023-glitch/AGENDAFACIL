@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { NAV_ITEMS, SIDEBAR } from "./nav-items";
 import { usePathname } from "next/navigation";
-import { CalendarDays, ChevronRight, Menu, Plus, Scissors, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, ChevronRight, KeyRound, Menu, Plus, Scissors, Users, type LucideIcon } from "lucide-react";
 import { openQuickBook } from "./quick-book-trigger";
 
 function isActive(pathname: string, href: string) {
@@ -120,6 +120,49 @@ export function BottomNav() {
       </button>
       {tab("/painel/servicos", "Serviços", Scissors, pathname.startsWith("/painel/servicos"))}
       {tab("/painel/mais", "Mais", Menu, MORE_PATHS.some((p) => pathname.startsWith(p)))}
+    </nav>
+  );
+}
+
+/** Profissional da equipe (celular): só Agenda, o + (novo agendamento) e a conta (senha e sair). */
+export function StaffBottomNav() {
+  const pathname = usePathname();
+  return (
+    <nav className="pn-tabs pn-glass md:hidden" aria-label="Navegação principal" data-testid="staff-nav">
+      <Link href="/painel" className={`pn-tab ${pathname === "/painel" ? "on" : ""}`} aria-current={pathname === "/painel" ? "page" : undefined}>
+        <CalendarDays strokeWidth={pathname === "/painel" ? 2.4 : 1.9} />
+        <span className="max-w-full truncate px-0.5">Agenda</span>
+      </Link>
+      <button type="button" className="pn-tab" aria-label="Novo agendamento" onClick={() => openQuickBook()} data-testid="fab-quick">
+        <span className="pn-fab">
+          <Plus strokeWidth={2.6} />
+        </span>
+      </button>
+      <Link href="/painel/conta" className={`pn-tab ${pathname.startsWith("/painel/conta") ? "on" : ""}`}>
+        <KeyRound strokeWidth={pathname.startsWith("/painel/conta") ? 2.4 : 1.9} />
+        <span className="max-w-full truncate px-0.5">Conta</span>
+      </Link>
+    </nav>
+  );
+}
+
+/** Profissional da equipe (computador): Agenda, Novo agendamento e Minha conta. */
+export function StaffSidebarNav() {
+  const pathname = usePathname();
+  return (
+    <nav className="space-y-0.5" data-testid="staff-side">
+      <Link href="/painel" className={`pn-nav-a ${pathname === "/painel" ? "on" : ""}`}>
+        <span className="ic pn-g-brand"><CalendarDays /></span>
+        Agenda
+      </Link>
+      <button type="button" className="pn-nav-a w-full" onClick={() => openQuickBook()}>
+        <span className="ic pn-g-green"><Plus /></span>
+        Novo agendamento
+      </button>
+      <Link href="/painel/conta" className={`pn-nav-a ${pathname.startsWith("/painel/conta") ? "on" : ""}`}>
+        <span className="ic pn-g-navy"><KeyRound /></span>
+        Minha conta
+      </Link>
     </nav>
   );
 }

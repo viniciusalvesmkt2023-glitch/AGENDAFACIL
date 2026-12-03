@@ -144,7 +144,10 @@ model User {
   name         String
   email        String   @unique
   passwordHash String
-  role         String   @default("OWNER")
+  role         String   @default("OWNER") // OWNER (dono) | STAFF (profissional da equipe: só agenda e novo agendamento)
+  // Profissional da equipe com acesso ao app (role STAFF)
+  professionalId String?       @unique
+  professional   Professional? @relation(fields: [professionalId], references: [id], onDelete: Cascade)
   businessId   String
   business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   termsAcceptedAt DateTime?
@@ -263,6 +266,7 @@ model Professional {
 
   services     ProfessionalService[]
   appointments Appointment[]
+  user         User?
   hours        ProfessionalHour[]
   timeBlocks   TimeBlock[]
 

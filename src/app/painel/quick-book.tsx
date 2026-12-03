@@ -280,6 +280,8 @@ export function QuickBook() {
                               </button>
                             )}
                           </div>
+                          {/* valor e pagamento ficam com o dono (o profissional da equipe não vê) */}
+                          {!data?.staff && (
                           <div className="qb-g2">
                             <label>
                               <span className="qb-lbl">Valor (R$)</span>
@@ -297,6 +299,7 @@ export function QuickBook() {
                               </select>
                             </label>
                           </div>
+                          )}
                         </div>
                       ))}
                     </div>
