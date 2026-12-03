@@ -11,6 +11,19 @@ describe("aulas", () => {
     expect(parseDuration("5:75")).toBeNull();
     expect(parseDuration("abc")).toBeNull();
   });
+  it("aceita a duração escrita com unidades", () => {
+    expect(parseDuration("5 min")).toBe(300);
+    expect(parseDuration("5min")).toBe(300);
+    expect(parseDuration("5m")).toBe(300);
+    expect(parseDuration("5m20")).toBe(320);
+    expect(parseDuration("5m 20s")).toBe(320);
+    expect(parseDuration("5 minutos")).toBe(300);
+    expect(parseDuration("1h 2min")).toBe(3720);
+    expect(parseDuration("45s")).toBe(45);
+    expect(parseDuration("45 seg")).toBe(45);
+    expect(parseDuration("5m75")).toBeNull();
+    expect(parseDuration("min")).toBeNull();
+  });
   it("mostra a duração", () => {
     expect(formatDuration(320)).toBe("5:20");
     expect(formatDuration(45)).toBe("0:45");

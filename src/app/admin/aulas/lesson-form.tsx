@@ -1,10 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { PlayCircle } from "lucide-react";
 import { saveLesson } from "./actions";
 import { FormMessage } from "@/components/ui";
-import { SubmitButton } from "@/components/submit-button";
 import { youtubeId } from "@/lib/youtube";
 import { formatDuration } from "@/lib/lessons";
 
@@ -12,12 +11,22 @@ type Lesson = { id: string; moduleId: string; title: string; description: string
 
 /** Cadastro/edição de uma aula: cola o link do YouTube e já vê a capa. */
 export function LessonForm({ lesson, modules }: { lesson?: Lesson; modules: { id: string; name: string; emoji: string }[] }) {
-  const [state, action] = useActionState(saveLesson, undefined);
+  const [state, action, pending] = useActionState(saveLesson, undefined);
   const [video, setVideo] = useState(lesson ? `https://youtu.be/${lesson.youtubeId}` : "");
   const [moduleId, setModuleId] = useState(lesson?.moduleId ?? modules[0]?.id ?? "new");
   const id = youtubeId(video);
   return (
-    <form action={action} className="ad-ctrl-body" data-testid="lesson-form">
+    <form
+      action={action}
+      // envia sem o "reset" automático do formulário: se der erro, o que foi digitado continua lá
+      onSubmit={(e) => {
+        e.preventDefault();
+        const fd = new FormData(e.currentTarget);
+        startTransition(() => action(fd));
+      }}
+      className="ad-ctrl-body"
+      data-testid="lesson-form"
+    >
       {lesson && <input type="hidden" name="id" value={lesson.id} />}
       <div>
         <label className="ad-lbl" htmlFor="video">Link do vídeo no YouTube</label>
@@ -61,14 +70,16 @@ export function LessonForm({ lesson, modules }: { lesson?: Lesson; modules: { id
       </div>
       <div>
         <label className="ad-lbl" htmlFor="duration">Duração <span style={{ fontWeight: 500, color: "var(--muted)" }}>(opcional)</span></label>
-        <input id="duration" name="duration" className="ad-input" defaultValue={formatDuration(lesson?.durationSec)} placeholder="5:20" style={{ maxWidth: 140 }} />
+        <input id="duration" name="duration" className="ad-input" defaultValue={formatDuration(lesson?.durationSec)} placeholder="5:20 ou 5 min" style={{ maxWidth: 160 }} />
       </div>
       <label className="ad-check ad-les-pub">
         <input type="checkbox" name="published" defaultChecked={lesson ? lesson.published : true} />
         <span><b>Publicada</b> · aparece no Suporte de todos os clientes</span>
       </label>
       <FormMessage error={state?.error} success={state?.success} />
-      <SubmitButton className="ad-btn ad-g-brand" pendingText="Salvando...">{lesson ? "Salvar alterações" : "Salvar aula"}</SubmitButton>
+      <button type="submit" className="ad-btn ad-g-brand" disabled={pending}>
+        {pending ? "Salvando..." : lesson ? "Salvar alterações" : "Salvar aula"}
+      </button>
     </form>
   );
 }

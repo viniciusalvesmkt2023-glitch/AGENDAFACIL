@@ -9,10 +9,22 @@ export function parseDuration(input: string | null | undefined): number | null {
   if (!raw) return null;
   if (/^\d+$/.test(raw)) return Number(raw) > 0 ? Number(raw) : null;
   const m = raw.match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
-  if (!m) return null;
+  if (!m) return parseUnits(raw);
   const [, h, min, s] = m;
   if (Number(s) > 59 || (h && Number(min) > 59)) return null;
   const total = Number(h ?? 0) * 3600 + Number(min) * 60 + Number(s);
+  return total > 0 ? total : null;
+}
+
+/** "5 min", "5min", "5m20", "5m 20s", "1h 2min", "45s" → segundos (ou null). */
+function parseUnits(raw: string): number | null {
+  const m = raw.toLowerCase().match(/^(?:(\d+)\s*h(?:oras?)?)?\s*(?:(\d+)\s*m(?:in(?:utos?|s)?)?)?\s*(?:(\d+)\s*(?:s(?:eg(?:undos?)?)?)?)?$/);
+  if (!m || (!m[1] && !m[2] && !m[3])) return null;
+  const [, h, min, s] = m;
+  // um número solto sem nenhuma unidade antes dele já foi tratado como segundos lá em cima
+  if (!h && !min && !/s/.test(raw.toLowerCase())) return null;
+  if (s && Number(s) > 59 && (h || min)) return null;
+  const total = Number(h ?? 0) * 3600 + Number(min ?? 0) * 60 + Number(s ?? 0);
   return total > 0 ? total : null;
 }
 

@@ -25,7 +25,7 @@ export async function saveLesson(_: LessonState, formData: FormData): Promise<Le
   const description = String(formData.get("description") ?? "").trim().slice(0, 300) || null;
   const durationRaw = String(formData.get("duration") ?? "").trim();
   const durationSec = parseDuration(durationRaw);
-  if (durationRaw && !durationSec) return { error: "Duração no formato 5:20 (minutos:segundos)." };
+  if (durationRaw && !durationSec) return { error: "Não entendi a duração. Escreva como 5:20 ou 5 min (ou deixe em branco)." };
   const published = formData.get("published") === "on";
 
   let moduleId = String(formData.get("moduleId") ?? "");
