@@ -103,6 +103,7 @@ export async function rescheduleByOwner(_: ActionState, formData: FormData): Pro
   const date = String(formData.get("date") ?? "");
   const time = Number(formData.get("time"));
   if (!date || formData.get("time") === "" || !Number.isFinite(time)) return { error: "Escolha o novo dia e horário." };
+  const old = await db.appointment.findFirst({ where: { id, businessId: user.business.id }, select: { date: true, startMinutes: true } });
   try {
     // O dono pode remarcar fora da janela do link (antecedência/limite de dias)
     await rescheduleAppointment({ business: user.business, appointmentId: id, date, startMinutes: time, enforceWindow: false });
@@ -110,7 +111,7 @@ export async function rescheduleByOwner(_: ActionState, formData: FormData): Pro
     if (e instanceof BookingError) return { error: e.message };
     throw e;
   }
-  if (formData.get("notify") === "on") after(() => sendAppointmentMessage(id, "CONFIRMATION"));
+  if (formData.get("notify") === "on") after(() => sendAppointmentMessage(id, "RESCHEDULED", { before: old ?? undefined }));
   revalidatePath("/painel");
   redirect(`/painel?data=${date}`);
 }

@@ -4,13 +4,18 @@ import { appUrl } from "./brand";
 import { hasAccess } from "./subscription";
 import { addDays, formatDateLong, minutesToTime, todayInTimezone } from "./time";
 import { whenText, type ReminderType } from "./reminders";
-import { DEFAULT_CONFIRMATION, DEFAULT_REMINDER, DEFAULT_REMINDER_SHORT, renderMessage } from "./messages";
+import { DEFAULT_CONFIRMATION, DEFAULT_REMINDER, DEFAULT_REMINDER_SHORT, DEFAULT_RESCHEDULED, renderMessage } from "./messages";
 import { evolutionConfigured, sendText } from "./evolution";
 
-type MessageType = "CONFIRMATION" | ReminderType;
+type MessageType = "CONFIRMATION" | "RESCHEDULED" | ReminderType;
+
+/** Dia e horário antes da troca (para a mensagem de "horário alterado"). */
+export type PreviousSlot = { date: string; startMinutes: number };
 
 const SENT_FIELD = {
   CONFIRMATION: "confirmationSentAt",
+  // a troca de horário ocupa o lugar da confirmação (nunca as duas)
+  RESCHEDULED: "confirmationSentAt",
   REMINDER_DAY: "reminderDaySentAt",
   REMINDER_SHORT: "reminderShortSentAt",
 } as const;
@@ -19,7 +24,7 @@ const SENT_FIELD = {
  * Envia a mensagem de WhatsApp de um agendamento pelo WhatsApp do próprio estabelecimento.
  * "Reserva" o envio marcando o campo antes, para nunca mandar a mesma mensagem duas vezes.
  */
-export async function sendAppointmentMessage(appointmentId: string, type: MessageType): Promise<"SENT" | "FAILED" | "SKIPPED"> {
+export async function sendAppointmentMessage(appointmentId: string, type: MessageType, opts: { before?: PreviousSlot } = {}): Promise<"SENT" | "FAILED" | "SKIPPED"> {
   if (!evolutionConfigured()) return "SKIPPED";
   const field = SENT_FIELD[type];
 
@@ -35,7 +40,7 @@ export async function sendAppointmentMessage(appointmentId: string, type: Messag
         whatsappStatus: "CONNECTED",
         whatsappInstance: { not: null },
         // A confirmação também pode ser desligada pelo estabelecimento
-        ...(type === "CONFIRMATION" ? { confirmationEnabled: true } : {}),
+        ...(type === "CONFIRMATION" || type === "RESCHEDULED" ? { confirmationEnabled: true } : {}),
       },
     },
     data: { [field]: new Date() },
@@ -50,8 +55,13 @@ export async function sendAppointmentMessage(appointmentId: string, type: Messag
 
   const today = todayInTimezone();
   const time = minutesToTime(a.startMinutes);
-  const template =
-    type === "CONFIRMATION"
+  const tomorrow = addDays(today, 1);
+  const before = opts.before;
+  // Trocou para o mesmo dia e horário (ou sem o horário antigo): vai a confirmação normal
+  const changed = type === "RESCHEDULED" && before && (before.date !== a.date || before.startMinutes !== a.startMinutes);
+  const template = changed
+    ? DEFAULT_RESCHEDULED.replace("{antes}", whenText(before.date, minutesToTime(before.startMinutes), today, tomorrow, formatDateLong(before.date)))
+    : type === "CONFIRMATION" || type === "RESCHEDULED"
       ? a.business.msgConfirmation || DEFAULT_CONFIRMATION
       : type === "REMINDER_SHORT"
         ? a.business.msgReminderShort || a.business.msgReminder || DEFAULT_REMINDER_SHORT
@@ -59,7 +69,7 @@ export async function sendAppointmentMessage(appointmentId: string, type: Messag
   const text = renderMessage(template, {
     nome: a.client.name.split(" ")[0],
     estabelecimento: a.business.name,
-    quando: whenText(a.date, time, today, addDays(today, 1), formatDateLong(a.date)),
+    quando: whenText(a.date, time, today, tomorrow, formatDateLong(a.date)),
     servico: a.service.name,
     profissional: a.professional.name,
     link: `${appUrl()}/agendamento/${a.cancelToken}`,
@@ -71,7 +81,7 @@ export async function sendAppointmentMessage(appointmentId: string, type: Messag
     data: {
       businessId: a.businessId,
       appointmentId: a.id,
-      type,
+      type: changed ? "RESCHEDULED" : type === "RESCHEDULED" ? "CONFIRMATION" : type,
       to: a.client.phone,
       status: result.ok ? "SENT" : "FAILED",
       providerMessageId: result.ok ? result.messageId : null,

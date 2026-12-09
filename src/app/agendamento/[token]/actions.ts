@@ -44,8 +44,9 @@ export async function rescheduleByClient(_: { error?: string | null } | undefine
     if (e instanceof BookingError) return { error: e.message };
     throw e;
   }
-  // Confirmação da nova data no WhatsApp (se o estabelecimento usa)
-  after(() => sendAppointmentMessage(appointment.id, "CONFIRMATION"));
+  // Aviso da troca no WhatsApp (antes → agora), se o estabelecimento usa
+  const before = { date: appointment.date, startMinutes: appointment.startMinutes };
+  after(() => sendAppointmentMessage(appointment.id, "RESCHEDULED", { before }));
   revalidatePath(`/agendamento/${token}`);
   redirect(`/agendamento/${token}?remarcado=1`);
 }

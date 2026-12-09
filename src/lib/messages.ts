@@ -30,6 +30,16 @@ export const DEFAULT_REMINDER_SHORT = `Olá, {nome}! ⏰ Falta pouco: seu horár
 
 Te esperamos! Se não puder vir, avise por aqui: {link}`;
 
+/** Troca de dia/horário (pelo cliente no link ou pelo dono com "avisar o cliente"). {antes} = horário antigo. */
+export const DEFAULT_RESCHEDULED = `Olá, {nome}! 🔄 Seu horário em *{estabelecimento}* foi alterado.
+
+❌ Antes: {antes}
+✅ Agora: {quando}
+
+✂️ {servico} com {profissional}
+
+Para ver, trocar ou cancelar: {link}`;
+
 export const MAX_MESSAGE_LENGTH = 1000;
 
 /** Troca {variavel} pelos valores. Variáveis desconhecidas ficam como estão. */

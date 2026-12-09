@@ -1,4 +1,4 @@
-import { AlertTriangle, Ban, BellRing, CalendarClock, CheckCircle2, Gift, MessageCircle, Smartphone, TrendingDown, Wifi, XCircle } from "lucide-react";
+import { AlertTriangle, Ban, BellRing, CalendarClock, CalendarSync, CheckCircle2, Gift, MessageCircle, Smartphone, TrendingDown, Wifi, XCircle } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireActiveUser } from "@/lib/auth";
 import { evolutionConfigured } from "@/lib/evolution";
@@ -12,6 +12,7 @@ import "./whatsapp.css";
 
 const TYPES: Record<string, [string, React.ComponentType, string]> = {
   CONFIRMATION: ["Confirmação", CheckCircle2, "linear-gradient(135deg,#4ade80,#16a34a)"],
+  RESCHEDULED: ["Horário alterado", CalendarSync, "linear-gradient(135deg,#a78bfa,#6d28d9)"],
   REMINDER_DAY: ["Lembrete antecipado", CalendarClock, "linear-gradient(135deg,#60a5fa,#1d4ed8)"],
   REMINDER_SHORT: ["Lembrete", BellRing, "linear-gradient(135deg,#fbbf24,#d97706)"],
   DECLINED: ["Agendamento recusado", XCircle, "linear-gradient(135deg,#f87171,#dc2626)"],
