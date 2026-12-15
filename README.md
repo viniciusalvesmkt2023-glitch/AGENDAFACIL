@@ -140,6 +140,24 @@ Usa a [Evolution API](https://doc.evolution-api.com) (código aberto), instalada
 
 Se o WhatsApp de um salão desconectar, o envio falha, o sistema marca como desconectado e o painel mostra um aviso para reconectar.
 
+## API de métricas (painel do dono)
+
+`GET /api/metricas` devolve os números do dia (fuso `APP_TIMEZONE`) para o widget de métricas do dono, que consulta
+a cada 1–2 minutos. É só leitura e só números — nenhum nome, telefone ou e-mail. Mesmo formato (versão 1) usado pelos
+outros sistemas do painel.
+
+- **Acesso:** cabeçalho `Authorization: Bearer <METRICS_TOKEN>` (não aceita o token no endereço). Gere o token com
+  `openssl rand -hex 32` e cadastre `METRICS_TOKEN` na Vercel. Sem ele (ou com menos de 24 caracteres) a API responde
+  `503 {"erro":"nao_configurado"}`; token errado responde `401 {"erro":"nao_autorizado"}`.
+- **Vendas:** pagamentos confirmados de hoje (todos os provedores), total por hora, o mesmo de ontem e quanto ontem
+  tinha vendido até este mesmo horário.
+- **Métricas:** clientes ativos (pagantes), em teste, vencidos, cadastros novos, primeiros pagamentos e renovações de
+  hoje, conversas do WhatsApp oficial sem resposta e agendamentos criados hoje — com as mesmas regras do painel admin.
+
+```bash
+curl -H "Authorization: Bearer $METRICS_TOKEN" https://www.horaboa.com/api/metricas
+```
+
 ## E-mail (recuperação de senha)
 
 Usa a [Resend](https://resend.com) com o domínio `horaboa.com`: crie a conta, adicione o domínio em *Domains*,

@@ -1,8 +1,9 @@
 // Números do painel admin, calculados direto do banco (fuso do Brasil).
 import { db } from "./db";
 import { PLANS, isPlanId, monthlyEquivalentCents } from "./plans";
-import { getAccessState, type AccessState } from "./subscription";
-import { addDays, localToUtc, TIMEZONE, todayInTimezone } from "./time";
+import { getAccessState, type AccessState, type SubscriptionInfo } from "./subscription";
+import type { Prisma } from "@prisma/client";
+import { addDays, localParts, localToUtc, todayInTimezone } from "./time";
 
 export type Period = "hoje" | "7" | "30" | "12m";
 export const PERIODS: { id: Period; label: string }[] = [
@@ -15,14 +16,7 @@ export const isPeriod = (v: unknown): v is Period => PERIODS.some((p) => p.id ==
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const WEEK = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
-
-/** Data local "YYYY-MM-DD" e hora local de um instante. */
-export function localParts(d: Date) {
-  const p = fmt.formatToParts(d);
-  const g = (t: string) => p.find((x) => x.type === t)!.value;
-  return { date: `${g("year")}-${g("month")}-${g("day")}`, hour: Number(g("hour")) };
-}
+export { localParts };
 
 function monthStart(ym: string) {
   return localToUtc(`${ym}-01`, 0);
@@ -105,6 +99,22 @@ export function clientStatus(state: AccessState): ClientStatus {
 }
 export const STATUS_LABEL: Record<ClientStatus, string> = { TESTE: "Teste grátis", ATIVO: "Ativo", VENCIDO: "Vencido", CANCELADO: "Cancelado" };
 
+/**
+ * Separa os estabelecimentos em pagantes, em teste e vencidos (regras de acesso).
+ * Usado pela visão geral do admin e pela API de métricas (/api/metricas), para os números baterem.
+ */
+export function classifyAccess<B extends SubscriptionInfo>(businesses: B[], now: Date = new Date()) {
+  const states = businesses.map((b) => ({ b, state: getAccessState(b, now) }));
+  return {
+    paying: states.filter((s) => s.state.kind === "active" && s.b.subscriptionStatus !== "TRIALING"),
+    trial: states.filter((s) => s.state.kind === "trial"),
+    late: states.filter((s) => s.state.kind === "grace" || (s.state.kind === "blocked" && s.state.reason === "expired")),
+  };
+}
+
+/** Conversas do WhatsApp oficial esperando resposta: novas (falta aceitar) e abertas com mensagem não lida. */
+export const UNANSWERED_CONVERSATIONS: Prisma.WaConversationWhereInput = { OR: [{ state: "NEW" }, { state: "OPEN", unread: { gt: 0 } }] };
+
 /** Visão geral: números do topo, funil, planos, formas de pagamento, alertas e uso. */
 export async function overview() {
   const now = new Date();
@@ -132,16 +142,13 @@ export async function overview() {
     db.business.findMany({ where: { createdAt: { gte: localToUtc(addDays(today, -13), 0) } }, select: { createdAt: true } }),
   ]);
 
-  const states = businesses.map((b) => ({ b, state: getAccessState(b, now) }));
-  const paying = states.filter((s) => s.state.kind === "active" && s.b.subscriptionStatus !== "TRIALING");
+  const { paying, trial, late } = classifyAccess(businesses, now);
   const planOf = (b: (typeof businesses)[number]) => b.plan ?? b.asaasPlan;
   const mrr = paying.reduce((sum, s) => {
     const p = planOf(s.b);
     return sum + (isPlanId(p) ? monthlyEquivalentCents(PLANS[p]) : 0);
   }, 0);
-  const trial = states.filter((s) => s.state.kind === "trial");
   const ending = trial.filter((s) => s.b.trialEndsAt <= in3).sort((a, b) => a.b.trialEndsAt.getTime() - b.b.trialEndsAt.getTime());
-  const late = states.filter((s) => s.state.kind === "grace" || (s.state.kind === "blocked" && s.state.reason === "expired"));
   const waDown = businesses.filter((b) => b.whatsappConnectedAt && b.whatsappStatus !== "CONNECTED");
   const newPaying = await db.payment.groupBy({ by: ["businessId"], where: { status: "PAID" }, _min: { paidAt: true } })
     .then((rows) => rows.filter((r) => r._min.paidAt && r._min.paidAt >= monthStartUtc).length);
