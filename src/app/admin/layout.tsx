@@ -3,6 +3,7 @@ import type { Viewport } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/admin";
+import { UNANSWERED_CONVERSATIONS } from "@/lib/admin-stats";
 import { db } from "@/lib/db";
 import { BrandIcon } from "@/components/ui";
 import { AdminSideNav, AdminTabs } from "./nav";
@@ -18,7 +19,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const [pending, unread] = await Promise.all([
     db.payment.count({ where: { status: "PENDING", createdAt: { gte: new Date(Date.now() - 86_400_000) } } }),
     // Conversas esperando: novas (falta aceitar) e abertas com mensagem não lida
-    db.waConversation.count({ where: { OR: [{ state: "NEW" }, { state: "OPEN", unread: { gt: 0 } }] } }),
+    db.waConversation.count({ where: UNANSWERED_CONVERSATIONS }),
   ]);
   return (
     <AdminShell initialDark={user.adminTheme === "DARK"}>

@@ -126,3 +126,12 @@ export function localToUtc(date: string, minutes: number, tz: string = TIMEZONE)
   guess = naive - tzOffsetMs(tz, new Date(guess));
   return new Date(guess);
 }
+
+const partsFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" });
+
+/** Data local "YYYY-MM-DD" e hora local (0–23) de um instante, no fuso do sistema. */
+export function localParts(d: Date) {
+  const p = partsFmt.formatToParts(d);
+  const g = (t: string) => p.find((x) => x.type === t)!.value;
+  return { date: `${g("year")}-${g("month")}-${g("day")}`, hour: Number(g("hour")) };
+}
