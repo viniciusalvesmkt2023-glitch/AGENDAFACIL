@@ -153,9 +153,19 @@ outros sistemas do painel.
   tinha vendido até este mesmo horário.
 - **Métricas:** clientes ativos (pagantes), em teste, vencidos, cadastros novos, primeiros pagamentos e renovações de
   hoje, conversas do WhatsApp oficial sem resposta e agendamentos criados hoje — com as mesmas regras do painel admin.
+  `conversas_espera_max_min` diz há quantos minutos a conversa sem resposta mais antiga espera (pela última mensagem
+  da pessoa); `null` quando não há nenhuma.
+- **Links:** `links` traz caminhos relativos do painel admin para o widget abrir a tela certa: `conversas`
+  (`/admin/conversas`), `clientes` (`/admin/clientes`), `vencidos` (`/admin/clientes?f=VENCIDO`) e `pagamentos`
+  (`/admin/pagamentos`).
+- **Histórico (opcional):** com `?historico=1` vem também `serie_diaria`: os últimos 62 dias até hoje (do mais antigo
+  ao mais novo, todos os dias, zeros incluídos), cada um com `dia`, `vendas`, `receita_cents`, `novos_pagantes`,
+  `renovacoes`, `cadastros` e `agendamentos` — mesmas regras dos números de hoje. Sem o parâmetro essas consultas
+  nem rodam. O token continua só no cabeçalho.
 
 ```bash
 curl -H "Authorization: Bearer $METRICS_TOKEN" https://www.horaboa.com/api/metricas
+curl -H "Authorization: Bearer $METRICS_TOKEN" "https://www.horaboa.com/api/metricas?historico=1"
 ```
 
 ## E-mail (recuperação de senha)
